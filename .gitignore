@@ -1,0 +1,31 @@
+# Local Python environment and generated files
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local JavaScript dependencies and build output
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Configuration can contain secrets. Commit only the examples.
+.env
+.env.*
+!.env.example
+
+# Downloaded tools, media, databases and logs are local data.
+.tools/
+.logs/
+storage/*
+!storage/.gitkeep
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Operating system files
+Thumbs.db
+.DS_Store
