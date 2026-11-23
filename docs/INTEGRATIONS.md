@@ -1,4 +1,8 @@
-# Configure optional external services
+# Configure OpenAI, ElevenLabs, and YouTube
+
+Setup instructions checked against the implementation and official documentation
+on 2026-11-23. Dashboard labels can change; use the linked official guides if a
+screen differs.
 
 The editor runs locally without paid API keys. Import your own recording, write
 a script, transcribe locally, and export first. Configure only the services you
@@ -6,21 +10,47 @@ intend to use. API subscriptions and usage charges are separate from Codex.
 
 ## Local configuration
 
-Edit `backend/.env` in VS Code. Use `backend/.env.example` as a reference without
+In this checkout, open `C:\Users\zhane\projects\kasipkerlik\ai-video-editor`
+in VS Code and edit `backend/.env`. This file already exists. Use
+`backend/.env.example` as a reference without
 overwriting an existing `.env`. Real credentials must stay out of Git, screenshots,
 browser variables, issues, and chat. Restart **both FastAPI and the worker** after
 editing the file. The frontend receives only configured/not-configured flags.
 
+Fill in the existing entries; leave unrelated settings alone:
+
+```dotenv
+OPENAI_API_KEY=your_actual_openai_key
+OPENAI_MODEL=gpt-6.2-sol
+ELEVENLABS_API_KEY=your_actual_elevenlabs_key
+ELEVENLABS_VOICE_ID=your_selected_voice_id
+ELEVENLABS_MODEL=eleven_multilingual_v2
+```
+
+The `your_...` values above are placeholders, not working credentials. An API key
+authorizes requests against your account; a voice ID selects a voice and is not
+a password. The Google JSON file identifies your OAuth application; the later
+browser sign-in grants access to your YouTube channel. Keep both Google client
+and generated token files private. Git ignore rules cover these local files.
+
 ## OpenAI scripts
 
-1. Create an API project/key in your own OpenAI account and configure billing and
-   usage limits appropriate to your budget.
-2. Set `OPENAI_API_KEY` in `backend/.env`.
-3. Set `OPENAI_MODEL=gpt-6.2-sol`, or another model available to your project that
+1. Sign in to the [OpenAI API platform](https://platform.openai.com/). Create or
+   select a project named `AI Video Editor`.
+2. Check the project's available API credits/billing. Eligible ChatGPT subscribers
+   may have an API-credit benefit to claim; verify your account's eligibility.
+   In the project's **Limits**, choose a small test budget and enable **Enforce
+   a hard limit** if you want requests stopped at the tracked limit. Alerts alone
+   do not stop requests, and enforcement can slightly overshoot.
+3. Open [API keys](https://platform.openai.com/api-keys), select the intended
+   project, and create a secret key named `video-editor-local`. If restricting
+   permissions, allow requests to `/v1/responses`. Paste the key into
+   `OPENAI_API_KEY` in `backend/.env` and save the file.
+4. Keep `OPENAI_MODEL=gpt-6.2-sol`, or use another model available to your project that
    supports Responses API structured outputs.
-4. Restart the backend and worker. Open **Story & sound**, enter a topic, select
+5. Restart the backend and worker. Open **Story & sound**, enter a topic, select
    the language and target duration, then click **Generate script**.
-5. Review facts and wording before generating narration. The response is saved
+6. Review facts and wording before generating narration. The response is saved
    in job history even if an intervening edit prevents it replacing your draft.
 
 The adapter uses typed structured output (`title`, `narration`), bounded output,
@@ -28,15 +58,22 @@ The adapter uses typed structured output (`title`, `narration`), bounded output,
 instructions are sent to OpenAI. Rendering does not send video to OpenAI.
 
 References: [API quickstart](https://developers.openai.com/api/docs/quickstart),
+[project keys and spend controls](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform),
+[API-credit benefit](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions),
 [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs),
 [configured model](https://developers.openai.com/api/docs/models/gpt-6.2-sol).
 
 ## ElevenLabs narration
 
-1. Create an ElevenLabs API key with permission to use text-to-speech.
-2. Choose a voice available to your account. Copy its voice ID.
-3. Set `ELEVENLABS_API_KEY` and optionally `ELEVENLABS_VOICE_ID` in the backend
-   environment. The default model is `eleven_multilingual_v2`.
+1. Sign in to ElevenLabs and open [API keys](https://elevenlabs.io/app/developers/api-keys).
+   Create a user key named `video-editor-local`, permit text-to-speech, and set a
+   credit quota suitable for your test. Confirm the account has available credits.
+   Paste it into `ELEVENLABS_API_KEY` in `backend/.env`.
+2. Open **My Voices**, choose a voice available to your account, and use its
+   three-dot menu → **Copy voice ID**. If choosing from the Voice Library, first
+   add the voice to your account. Use a voice you have permission to use.
+3. Paste the ID into `ELEVENLABS_VOICE_ID`. The app also accepts it in the workspace.
+   Keep `ELEVENLABS_MODEL=eleven_multilingual_v2` for the first check.
 4. Restart the API and worker. Review the script and click **Generate narration**.
 5. Listen to the result. The app stores the MP3 and character-alignment captions.
 
@@ -45,7 +82,9 @@ model reuses the saved result when its file still exists. A changed script needs
 new narration; changing text alone does not modify existing audio. A paid request
 already in flight may finish after cancellation; the result is kept locally.
 
-Reference: [text-to-speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps).
+References: [API keys and quotas](https://elevenlabs.io/docs/overview/administration/workspaces/api-keys),
+[copy a voice ID](https://elevenlabs.io/docs/help-center/technical/how-do-i-find-the-voice-id-of-my-voices-via-the-website-and-api),
+[text-to-speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps).
 
 ## Local faster-whisper captions
 
@@ -63,18 +102,33 @@ Reference: [faster-whisper project](https://github.com/SYSTRAN/faster-whisper).
 
 ## YouTube OAuth and publishing
 
-1. In your Google Cloud project, enable **YouTube Data API v3**.
-2. Configure the OAuth consent screen for your own application. If the app is in
-   testing, add the Google account you will use as a test user.
-3. Create an OAuth client with application type **Desktop app**. Download its JSON.
-4. Save it as `storage/private/google-client.json`, or set
-   `YOUTUBE_CLIENT_SECRETS_FILE` to its path. Keep this file private.
-5. Start the local API on port 8000 and frontend on port 3000. Click **Connect
+1. Confirm that your Google account has the YouTube channel you intend to use.
+   In [Google Cloud Console](https://console.cloud.google.com/), create/select a
+   project named `AI Video Editor`. Under **APIs & Services → Library**, enable
+   **YouTube Data API v3**.
+2. Open **Google Auth Platform → Branding**, then **Get started** if prompted.
+   Set the app name and your support/contact email. For a personal Google account,
+   choose **External** as the audience. Review Google's terms yourself.
+3. Keep the app in **Testing**. Under **Audience → Test users**, add the exact
+   Google account you will use to connect the channel.
+4. Under **Data Access → Add or remove scopes**, add the two scopes used by this
+   app: `https://www.googleapis.com/auth/youtube.upload` and
+   `https://www.googleapis.com/auth/youtube.readonly`. Save.
+5. Under **Clients → Create client**, select **Desktop app**, name it
+   `Video Editor Local`, create it, and download the JSON. This implementation
+   expects a Desktop client (`installed` in the JSON), not a Web client. A separate
+   YouTube API key is not used by this app.
+6. Rename the downloaded file to `google-client.json` and place it at
+   `C:\Users\zhane\projects\kasipkerlik\ai-video-editor\storage\private\google-client.json`.
+   Check that Windows has not added a second extension. On another checkout,
+   the path is `storage/private/google-client.json`. Leave the environment override
+   commented out when using this default location.
+7. Start the local API on port 8000 and frontend on port 3000. Click **Connect
    YouTube** in **Export & publish**. Sign in yourself and review Google's consent
    screen. The app requests upload and channel-read access.
-6. The browser returns to `http://127.0.0.1:8000/oauth/youtube/callback` and then the
+8. The browser returns to `http://127.0.0.1:8000/oauth/youtube/callback` and then the
    editor. Verify the displayed channel name and ID before uploading.
-7. Select a completed export. Enter title, description, visibility, and optional
+9. Select a completed export. Enter title, description, visibility, and optional
    image thumbnail. Review the audience and synthetic-content fields for your
    video. Click **Review upload**, inspect the summary, then **Upload to YouTube**.
 
@@ -101,8 +155,40 @@ video type.
 Google account consent, quota, organizational restrictions, test-user setup, and
 channel eligibility must be verified using your own account. Mock tests cannot
 prove these permissions. Do not assume historical API restrictions still apply.
+With an External app in Testing, the refresh token for these scopes expires after
+seven days; reconnect when required. This is separate from your video's visibility.
 
 References: [desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app),
+[consent screen and test users](https://developers.google.com/workspace/guides/configure-oauth-consent),
+[YouTube project/client setup](https://developers.google.com/youtube/data/quickstart/python),
+[refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration),
 [video upload](https://developers.google.com/youtube/data/guides/uploading_a_video),
 [resumable upload protocol](https://developers.google.com/youtube/data/guides/using_resumable_upload_protocol),
 [thumbnails](https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set).
+
+## First configured check
+
+Run the three startup commands from `README.md`, each in its own terminal, then
+open `http://127.0.0.1:3000`. The worker must be ready before generating anything.
+For the first test, use a short topic such as “A 15-second introduction to my
+video-editing portfolio.” Generate one script, review it, generate narration,
+listen, add visuals, render, and preview the exported file. Script and narration
+generation consume the relevant provider's credits.
+
+Connect YouTube and check the channel before preparing an upload. Use **Private**
+for the first reviewed test. The upload button sends the selected video and
+metadata to YouTube; connecting the account alone does not upload anything.
+
+| Symptom | What to check |
+| --- | --- |
+| Key still shown as missing | Save `backend/.env`, then restart both API and worker. |
+| OpenAI 401/403 | Correct key/project, Responses permission, and model access. |
+| OpenAI 429 | Account quota/credits and rate limits; do not repeatedly retry blindly. |
+| ElevenLabs 401/403 | Valid key, text-to-speech permission, selected voice access, and any key restrictions. |
+| Google client file missing/invalid | Exact default filename, real downloaded JSON, and Desktop application type. |
+| Google access denied | Correct test-user account, consent, and any organization policy. |
+| OAuth callback fails | API running on `127.0.0.1:8000`; start a fresh connection from the editor. |
+| Connected channel later needs authorization | Reconnect; Testing tokens can expire after seven days. |
+
+For help, share only the service name and redacted error message. Do not share
+API keys, the JSON file, or the OAuth callback URL containing an authorization code.
