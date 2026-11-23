@@ -12,6 +12,7 @@ for completion status; live AI and YouTube access require your own credentials.
 
 ## Start here
 
+- [Reviewer guide: implementation and code walkthrough](docs/REVIEWER_GUIDE.md)
 - [Stage 1: understand the setup](docs/STAGE_1.md)
 - [Use the editor](docs/USER_GUIDE.md)
 - [Configure AI and YouTube](docs/INTEGRATIONS.md)
