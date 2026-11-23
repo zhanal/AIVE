@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from .config import Settings, storage_path
-from .media import input_options, normalized_image, probe, run_ffmpeg
+from .media import input_options, normalized_image, probe, run_ffmpeg, stream_duration
 from .schemas import Caption, EditSettings
 
 
@@ -38,7 +38,8 @@ def plan_clips(clips: list[dict], assets: dict[str, dict], duration: float) -> l
             capacities[index] += (duration - available) / len(image_indexes)
         available = sum(capacities)
     # Allocate integer 30-fps frames so independently encoded segments join exactly.
-    total_frames = max(1, round(duration * 30))
+    # Cover the entire narration, including a final fractional video frame.
+    total_frames = max(1, math.ceil(duration * 30))
     if total_frames < len(clips):
         raise ValueError("Too many clips for the final video duration.")
     frame_counts = [max(1, int(value / available * total_frames)) for value in capacities]
@@ -99,7 +100,18 @@ def render_video(settings: Settings, payload: dict, job_id: str,
     for role, asset_id, asset in (("narration", edit.narration_asset_id, narration), ("music", edit.music_asset_id, music)):
         if asset_id and (not asset or not asset["metadata"].get("has_audio")):
             raise ValueError(f"The selected {role} asset has no audio.")
-    duration = float(narration["metadata"]["duration"]) if narration else edit.target_duration
+    duration = edit.target_duration
+    if narration:
+        duration = narration["metadata"].get("audio_duration")
+        if duration is None:
+            # Older imports stored only container duration. Probe the audio stream
+            # rather than trusting a possibly longer or shorter picture track.
+            info = probe(storage_path(settings, narration["path"]))
+            audio_stream = next((stream for stream in info["streams"] if stream["codec_type"] == "audio"), None)
+            if not audio_stream:
+                raise ValueError("The selected narration file has no decodable audio stream.")
+            duration = stream_duration(audio_stream, float(info["format"]["duration"]))
+        duration = float(duration)
     if duration > settings.max_render_seconds:
         raise ValueError("Narration is longer than the maximum export duration.")
     plan = plan_clips([clip.model_dump() for clip in edit.clips], assets, duration)
@@ -109,6 +121,16 @@ def render_video(settings: Settings, payload: dict, job_id: str,
     relative_output = f"projects/{project['id']}/exports/{job_id}.mp4"
     destination = storage_path(settings, relative_output)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    captions = [caption.model_dump() for caption in edit.captions]
+    if narration and edit.subtitles:
+        if captions and edit.captions_audio_id != narration["id"]:
+            raise ValueError("These subtitles belong to different audio. Transcribe the selected narration or regenerate it.")
+        if not captions:
+            captions = narration["metadata"].get("captions", [])
+        if not captions:
+            raise ValueError("The narration has no subtitle timings. Run transcription or turn subtitles off.")
+    # Validate captions before spending time encoding visual clips.
+    count = write_subtitles(captions, work / "captions.srt", duration) if edit.subtitles else 0
     normalized = []
     for index, clip in enumerate(plan):
         asset = assets[clip["asset_id"]]
@@ -124,11 +146,14 @@ def render_video(settings: Settings, payload: dict, job_id: str,
         else:
             sizing = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
         output = work / f"clip-{index:03}.mp4"
-        arguments += ["-map", "0:v:0", "-an", "-vf", f"{sizing},setsar=1,fps=30,format=yuv420p",
+        arguments += ["-map", "0:v:0", "-an", "-vf", f"{sizing},setsar=1,setpts=PTS-STARTPTS,fps=30,tpad=stop_mode=clone:stop_duration=0.034,format=yuv420p",
                       "-frames:v", str(clip["frames"]), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
                       "-threads", "2", "-map_metadata", "-1", str(output)]
         progress(5 + index / len(plan) * 55, f"Preparing clip {index + 1} of {len(plan)}")
         run_ffmpeg(arguments, work, f"clip-{index}.log", cancelled=cancelled, timeout=settings.render_timeout_seconds)
+        encoded = next((stream for stream in probe(output)["streams"] if stream["codec_type"] == "video"), None)
+        if not encoded or int(encoded.get("nb_frames", 0)) != clip["frames"]:
+            raise ValueError(f"{asset['name']} does not contain enough decodable video for this trim. Shorten its duration, choose an earlier start, or add another clip/photo.")
         normalized.append(output)
     manifest = work / "sequence.txt"
     manifest.write_text("\n".join(f"file '{path.name}'" for path in normalized), encoding="utf-8")
@@ -141,13 +166,13 @@ def render_video(settings: Settings, payload: dict, job_id: str,
     next_input = 1
     if narration:
         arguments += input_options(storage_path(settings, narration["path"]))
-        filters.append(f"[{next_input}:a:0]volume={edit.narration_volume},aresample=48000,apad[narration]")
+        filters.append(f"[{next_input}:a:0]asetpts=PTS-STARTPTS,volume={edit.narration_volume},aresample=48000,apad[narration]")
         audio_inputs.append("[narration]")
         next_input += 1
     if music:
         arguments += ["-stream_loop", "-1", *input_options(storage_path(settings, music["path"]))]
         fade_start = max(0, duration - 1)
-        filters.append(f"[{next_input}:a:0]volume={edit.music_volume},aresample=48000,afade=t=out:st={fade_start}:d=1[music]")
+        filters.append(f"[{next_input}:a:0]asetpts=PTS-STARTPTS,volume={edit.music_volume},aresample=48000,afade=t=out:st={fade_start}:d=1[music]")
         audio_inputs.append("[music]")
         next_input += 1
     if audio_inputs:
@@ -155,15 +180,6 @@ def render_video(settings: Settings, payload: dict, job_id: str,
     else:
         arguments += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         filters.append(f"[{next_input}:a]anull[audio]")
-    captions = [caption.model_dump() for caption in edit.captions]
-    if narration and edit.subtitles:
-        if captions and edit.captions_audio_id != narration["id"]:
-            raise ValueError("These subtitles belong to different audio. Transcribe the selected narration or regenerate it.")
-        if not captions:
-            captions = narration["metadata"].get("captions", [])
-        if not captions:
-            raise ValueError("The narration has no subtitle timings. Run transcription or turn subtitles off.")
-    count = write_subtitles(captions, work / "captions.srt", duration) if edit.subtitles else 0
     if count:
         font_size = 18 if edit.aspect_ratio == "9:16" else 22
         filters.append(f"[0:v]subtitles=filename=captions.srt:force_style='FontName=Arial,FontSize={font_size},Outline=1,Shadow=0,MarginV=26'[video]")
@@ -180,7 +196,10 @@ def render_video(settings: Settings, payload: dict, job_id: str,
     actual = float(inspection["format"]["duration"])
     video = next((stream for stream in inspection["streams"] if stream["codec_type"] == "video"), None)
     audio = next((stream for stream in inspection["streams"] if stream["codec_type"] == "audio"), None)
-    if not video or not audio or (video["width"], video["height"]) != (width, height) or abs(actual - duration) > 0.2:
+    if (not video or not audio or (video["width"], video["height"]) != (width, height)
+            or abs(actual - duration) > 0.2
+            or int(video.get("nb_frames", 0)) != math.ceil(duration * 30)
+            or abs(float(audio.get("duration", 0)) - duration) > 0.1):
         raise ValueError("The rendered video failed its final media checks.")
     if cancelled():
         from .media import CancelledError

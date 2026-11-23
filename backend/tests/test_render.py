@@ -97,3 +97,63 @@ def test_ffmpeg_cancellation_reaps_process(tmp_path):
     with pytest.raises(CancelledError):
         run_ffmpeg(["-re", "-f", "lavfi", "-i", "anullsrc", "-f", "null", "-"],
                    tmp_path, "cancel.log", cancelled=lambda: True, timeout=10)
+
+
+@pytest.fixture
+def unequal_streams(tmp_path):
+    settings = Settings(tmp_path)
+    settings.prepare()
+    source = tmp_path / "short-picture-long-audio.mp4"
+    subprocess.run([binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                    "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=1",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3.01",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(source)],
+                   check=True, timeout=30, creationflags=CREATE_FLAGS)
+    kind, metadata = inspect_media(source, settings)
+    asset = {"id": "source", "name": source.name, "kind": kind, "path": source.name, "metadata": metadata}
+    return settings, asset
+
+
+@pytest.mark.media
+def test_import_keeps_picture_and_audio_durations_separate(unequal_streams):
+    _, asset = unequal_streams
+    assert asset["metadata"]["duration"] == pytest.approx(1, abs=.04)
+    assert asset["metadata"]["audio_duration"] == pytest.approx(3.01, abs=.04)
+
+
+@pytest.mark.media
+def test_stale_container_duration_cannot_hide_missing_video_frames(unequal_streams):
+    settings, asset = unequal_streams
+    # Old imports or inaccurate container metadata can overstate picture length.
+    asset["metadata"]["duration"] = 3.01
+    edit = EditSettings(clips=[{"asset_id": "source", "duration": 3.01}], target_duration=3.01, subtitles=False)
+    payload = {"project": {"id": "test", "version": 1, "settings": edit.model_dump()}, "assets": [asset]}
+    with pytest.raises(ValueError, match="decodable video"):
+        render_video(settings, payload, "short-picture", lambda *_: None, lambda: False)
+    assert not (settings.data_dir / "projects/test/exports/short-picture.mp4").exists()
+
+
+@pytest.mark.media
+def test_video_narration_uses_audio_length_and_visuals_cover_it(unequal_streams):
+    settings, source = unequal_streams
+    Image.new("RGB", (320, 240), "navy").save(settings.data_dir / "photo.png")
+    photo = {"id": "photo", "name": "photo.png", "kind": "image", "path": "photo.png", "metadata": {}}
+    edit = EditSettings(clips=[{"asset_id": "source", "duration": 1}, {"asset_id": "photo", "duration": 1}],
+                        narration_asset_id="source", subtitles=False)
+    result = render_video(settings, {"project": {"id": "test", "version": 1, "settings": edit.model_dump()},
+                                    "assets": [source, photo]}, "full-narration", lambda *_: None, lambda: False)
+    streams = probe(storage_path(settings, result["path"]))["streams"]
+    video = next(stream for stream in streams if stream["codec_type"] == "video")
+    audio = next(stream for stream in streams if stream["codec_type"] == "audio")
+    assert float(audio["duration"]) == pytest.approx(3.01, abs=.04)
+    assert float(video["duration"]) >= 3.01
+    assert abs(float(video["duration"]) - float(audio["duration"])) < 1 / 30
+
+
+def test_caption_errors_are_reported_before_encoding(real_media, monkeypatch):
+    settings, assets = real_media
+    edit = EditSettings(clips=[{"asset_id": "1", "duration": 3}], narration_asset_id="2")
+    monkeypatch.setattr("app.render.run_ffmpeg", lambda *_args, **_kwargs: pytest.fail("Encoding started before caption validation"))
+    with pytest.raises(ValueError, match="no subtitle timings"):
+        render_video(settings, {"project": {"id": "test", "version": 1, "settings": edit.model_dump()},
+                                "assets": assets}, "caption-preflight", lambda *_: None, lambda: False)

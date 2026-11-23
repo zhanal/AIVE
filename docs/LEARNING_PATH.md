@@ -30,6 +30,20 @@ Codex to explain unfamiliar lines; practice making small changes yourself.
 6. Add a useful feature only after you can trace the existing data flow. Write a
    short issue stating the behavior, an example, and how you will verify it.
 
+## Debugging example: a misleading video duration
+
+An MP4 can contain picture and audio tracks of different lengths. A test fixture
+in `backend/tests/test_render.py` contains one second of picture but 3.01 seconds
+of audio. Reading only the container duration made the editor believe it had
+3.01 seconds of usable footage.
+
+Read `test_import_keeps_picture_and_audio_durations_separate` and
+`test_stale_container_duration_cannot_hide_missing_video_frames`. Explain why
+checking only the final file's existence or container duration would miss this
+bug. Then trace `inspect_media` and `render_video` to see how stream durations
+and encoded frame counts prevent an incorrect successful result. This is an
+example of a regression test built around observed wrong behavior.
+
 ## Use this project in a junior developer interview
 
 Prepare a three-minute demo: create a project, show validated media, build a cut,

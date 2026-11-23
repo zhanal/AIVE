@@ -6,8 +6,8 @@ behavior, and external-account checks. It is not a production-readiness claim.
 ## Automated checks
 
 - Backend API, persistence, durable jobs, rendering, and provider contract suite:
-  **29 checks passed** in the final run, including thumbnail-failure recovery and
-  the Windows worker-lock regression.
+  **33 checks passed** in the latest run, including thumbnail-failure recovery,
+  the Windows worker-lock regression, and unequal picture/audio duration checks.
 - The suite includes real FFmpeg exports with photos, video, audio, and captions
   in both 1080 × 1920 and 1920 × 1080, plus cancellation of a running FFmpeg process.
 - Frontend TypeScript and production build passed for the main editor. The final
@@ -53,12 +53,36 @@ Local evidence (ignored by Git): `.logs/verification.json`,
 under `storage`. The first failed transcription remains in history as an honest
 record of the failure before the fix.
 
+## Picture/audio duration regression
+
+A real generated MP4 contained one second of video and 3.01 seconds of audio.
+The earlier implementation used its container duration for both. This reproduced
+an incorrect successful export with only one second of picture. Two regression
+checks failed before the fix: imported picture length was wrong, and the render
+did not reject missing video frames.
+
+Imports now record picture and audio durations separately. Narration uses audio
+duration, including a fresh stream probe for older imports. Rendering rounds the
+required picture length up to a whole frame, checks every normalized clip's frame
+count, and verifies both final streams before exposing the export. A short video
+can be combined with an extended photo to cover the full narration. Missing or
+mismatched caption timings are rejected before visual encoding begins.
+
+The resulting 33-test run passed in 15.87 seconds. Its four added checks cover
+separate stream lengths, stale metadata that overstates picture length, a real
+photo/video export covering the 3.01-second narration, and early caption failure.
+The original two-format real-render checks also passed. The frontend was unchanged
+by this fix; its previous TypeScript and production-build results still apply.
+
 ## Verification limits
 
 - The browser tool stalled on the file chooser and on its download automation.
   Neither browser file-selection completion nor the browser's saved download file
   is claimed as verified. The real upload/download HTTP paths were verified, and
   the imported files and export preview were used in the browser.
+  A native Windows Chrome fallback was attempted but stopped by Computer Use:
+  it could not identify the current browser URL confidently enough to enforce
+  its policy. No browser transfer result is inferred from that attempt.
 - OpenAI and ElevenLabs keys are not configured. Adapter contract tests use mocks;
   no live script-generation or ElevenLabs narration call has been verified.
 - YouTube client credentials and account consent are not configured. State/PKCE,
@@ -71,7 +95,7 @@ record of the failure before the fix.
 
 ## Final verification run
 
-On 2026-11-23, the final backend suite passed all 29 tests; `pip check` reported no
+On 2026-11-23, the initial full-editor suite passed all 29 tests; `pip check` reported no
 broken requirements; TypeScript passed; and the production build compiled `/`,
 `/setup`, and the standard generated routes. `git diff --check` passed. A scan of
 tracked/unignored text found no credential-shaped matches; ignored local secrets
@@ -85,6 +109,11 @@ content. A second worker was rejected without claiming jobs. This check found an
 fixed a Windows lock-file read error: the startup code now inspects file-size
 metadata instead of trying to read a byte held by another worker. Evidence is
 saved locally in `.logs/clean-start.json`.
+
+The subsequent duration-fix suite passed all 33 tests as recorded above. A fresh
+configuration check still found no OpenAI or ElevenLabs API keys and no Google
+client or token JSON files. GitHub's repository permissions still reported
+`pull: true` and `push: false`; no remote update is claimed.
 
 The temporary verification servers are stopped at handoff. Use the three README
 start commands to run the app again. Live external-provider checks and GitHub

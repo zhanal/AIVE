@@ -42,6 +42,15 @@ def probe(path: Path) -> dict:
         raise ValueError("This file could not be read as supported local media. Try exporting it as MP4, WAV, or MP3.") from error
 
 
+def stream_duration(stream: dict, container_duration: float) -> float:
+    """Use a stream's own duration when available; containers can mix lengths."""
+    try:
+        duration = float(stream.get("duration", container_duration))
+    except (TypeError, ValueError):
+        return container_duration
+    return min(duration, container_duration) if math.isfinite(duration) and duration > 0 else container_duration
+
+
 def inspect_media(path: Path, settings: Settings) -> tuple[str, dict]:
     suffix = path.suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
@@ -77,11 +86,14 @@ def inspect_media(path: Path, settings: Settings) -> tuple[str, dict]:
         width, height = int(video.get("width", 0)), int(video.get("height", 0))
         if min(width, height) < 16 or max(width, height) > 4096 or width * height > 9_000_000:
             raise ValueError("Video dimensions must be between 16 pixels and 4K (up to 9 megapixels).")
-        return "video", {"duration": duration, "width": width, "height": height,
-                         "codec": video.get("codec_name"), "has_audio": bool(audio)}
+        return "video", {"duration": stream_duration(video, duration), "width": width, "height": height,
+                         "codec": video.get("codec_name"), "has_audio": bool(audio),
+                         "audio_duration": stream_duration(audio[0], duration) if audio else None}
     if not audio:
         raise ValueError("This audio file has no audio stream.")
-    return "audio", {"duration": duration, "has_audio": True, "codec": audio[0].get("codec_name")}
+    audio_duration = stream_duration(audio[0], duration)
+    return "audio", {"duration": audio_duration, "audio_duration": audio_duration,
+                     "has_audio": True, "codec": audio[0].get("codec_name")}
 
 
 def normalized_image(source: Path, target: Path) -> None:
