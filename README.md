@@ -16,6 +16,7 @@ for completion status; live AI and YouTube access require your own credentials.
 - [Use the editor](docs/USER_GUIDE.md)
 - [Configure AI and YouTube](docs/INTEGRATIONS.md)
 - [Learning path for a junior developer](docs/LEARNING_PATH.md)
+- [Function-by-function time and space complexity](docs/COMPLEXITY.md)
 - [Architecture and recovery](docs/ARCHITECTURE.md)
 - [Requirements and verification](docs/REQUIREMENTS.md)
 

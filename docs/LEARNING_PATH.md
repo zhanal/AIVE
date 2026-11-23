@@ -46,6 +46,11 @@ example of a regression test built around observed wrong behavior.
 
 ## Use this project in a junior developer interview
 
+For algorithm analysis, use the [current complexity reference](COMPLEXITY.md).
+Start with file hashing, frame planning, media-panel asset lookup, and job-history
+queries. For each, name the input variable, identify repeated work, distinguish
+additional RAM from output on disk, and explain what changes when input doubles.
+
 Prepare a three-minute demo: create a project, show validated media, build a cut,
 preview a saved export, and explain a failed job. Keep a short architecture diagram
 and reproducible commands in the README. Be clear about which services you tested

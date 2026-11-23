@@ -1,0 +1,447 @@
+# Time and space complexity of the current editor
+
+Reviewed on 2026-11-23 against source commit `00ce1a9`. This is a static analysis
+of the implementation, not a performance benchmark. It covers all **87 named
+Python application functions/methods**, **33 named frontend functions/callbacks**,
+the remaining inline callbacks by behavior, and all eight PowerShell scripts.
+Third-party implementation internals and test fixtures are outside this inventory.
+Their work is included as a separate term where the application calls them.
+
+## How to read the bounds
+
+“Upper bound” is the usual term. `O(n)` says growth is at most linear in the
+chosen input size, up to constants, for sufficiently large inputs. “Worst case”
+means choosing the most expensive input of a given size. Big O and worst case
+are different concepts; this report gives worst-case upper bounds under the
+explicit computational model below. A loose bound is not necessarily the tightest
+bound: linear work is also O(n²), but O(n) is more informative.
+
+- RAM means peak additional working memory, including newly materialized results,
+  not the input objects that already exist. Disk output is reported separately.
+- Counts, IDs, ordinary paths, scalar arithmetic, and fixed-size record keys use
+  the usual unit-cost model. For variable path/URL/string length `u`, constructing
+  or parsing it adds O(u) time and potentially O(u) space.
+- Hash maps/sets use expected O(1) lookup and amortized O(1) insertion. This is
+  the conventional engineering model, **not** a collision-proof worst-case
+  guarantee. Pathological Python dict/set collisions can make one lookup O(n)
+  and building a map O(n²). JavaScript Map performance also depends on the engine.
+  Array scans and the quadratic planner finding do not rely on this assumption.
+- SQLite formulas describe logical row/index operations plus explicit JSON work.
+  Fixed page caches, transaction locking, journal/WAL checkpoint/recovery, filesystem
+  behavior, and byte-level rewriting of large rows can add costs. An UPDATE with
+  O(log N) index work does not promise O(log N) total disk I/O for a huge row.
+  Temporary sorts may use RAM or spill to disk.
+- React bounds cover code execution and element construction, plus the active
+  child component where stated. Browser layout, painting, media decoding and
+  framework scheduling are separate; a state setter can cause a later render.
+- Network waiting, model inference, codecs, dependency loading, and subprocesses
+  do not become O(1) merely because there is one function call. Opaque costs are
+  named below. Timeouts are operational controls, not asymptotic proofs or a
+  guaranteed total completion time for a multi-step job.
+
+| Symbol | Meaning |
+| --- | --- |
+| `P`, `N_A`, `N_J`, `R` | Total project, asset, job, and runtime-table row counts |
+| `A`, `J` | Assets and jobs belonging to the selected project |
+| `C`, `K` | Sequence clips and caption cues |
+| `S` | Bytes/characters of a serialized object or response relevant to that row |
+| `S_P`, `S_A`, `S_J` | Total serialized content of returned project, asset, and job lists |
+| `H` | Serialized payload/result size of one job; snapshots can be large |
+| `L`, `N` | Total text characters and alignment/word entries; for one-character alignment N ≈ L |
+| `B`, `B_out` | Source or transferred file bytes and generated output bytes |
+| `Q`, `F` | Pixels in an image/frame and processed video-frame count |
+| `U`, `W` | Decoded audio samples and resident speech-model size |
+| `D`, `m` | Filesystem entries searched and matching tool paths collected |
+| `p`, `q` | Cancellation checks and progress callbacks during one operation |
+| `V`, `X` | Render intermediates' total bytes and log bytes |
+| `T_net`, `T_ff`, `T_probe`, `T_model` | Actual external network, FFmpeg, ffprobe, and inference work/wait |
+| `M_ff`, `M_probe`, `M_model` | Corresponding external-process/library peak working memory |
+
+Use `log(n+1)` in the formulas when a collection might be empty. Several tables
+omit the `+1` for readability. Text/JSON size is explicit because ten jobs with
+large snapshots cost more than ten small status records.
+
+## Results that matter most
+
+| Operation | Current bound | Why it matters |
+| --- | --- | --- |
+| Plan a sequence | O(C²) time, O(C) RAM | Repeated full scans while correcting frame allocation; C is currently limited to 40. |
+| Render the media panel | O(A + CA) time, O(A + C) element storage | Every sequence item performs `assets.find(...)`. |
+| Load project history | O(N_J + J log J + S_J) time, O(J + S_J) materialized/sort storage | There is no general project/history index or pagination. |
+| Poll the editor | Fetches all projects and selected project's complete history | Each job contains a saved project/assets snapshot; response size grows with history. |
+| Hash a file | O(B) time, O(1) RAM | Uses a fixed buffer, not a whole-file read. |
+| Generate ElevenLabs audio | O(B + L²) conservative local bound, plus provider time; O(B + L) RAM | Full base64 response and decoded audio are retained; alignment whitespace can trigger repeated string scans. |
+| Transcribe locally | O(U) sample storage, plus model/captions | The entire float32 waveform is loaded into RAM. |
+| Upload to YouTube | Normally O(B) local byte work; fixed 8 MiB chunks | No whole-video RAM load, but every invocation hashes the entire video first. |
+| Render a film | External codec work dominates; disk O(V + B_out + X) | FFmpeg streams frames, but normalized clips and the joined video coexist on disk. |
+
+For fixed codec settings, frame size and stream count, video processing commonly
+scales roughly with the number of decoded/encoded frames. `F × Q` is a useful
+pixel-work estimate, **not** a proven upper bound for every codec, seek, subtitle
+renderer or input supported by FFmpeg. Report the delegated `T_ff`/`M_ff` costs
+instead of presenting that approximation as a guarantee.
+
+## Backend: configuration
+
+Source: [config.py](../backend/app/config.py).
+
+| Function | Time upper bound | Extra RAM / notes |
+| --- | --- | --- |
+| `Settings.database` | O(1) | O(1) under the bounded-path model |
+| `Settings.prepare` | O(1) directory operations | O(1); creates four fixed subdirectories and missing ancestors |
+| `settings_from_env` | dotenv parsing/interpolation cost + O(1) | Environment-loader memory; small fixed configuration in this app. Does not depend on media duration or history. |
+| `binary` | O(D + m log m) | O(D + m) conservative traversal/sort storage; explicit configured path fast path is O(1). Search is repeated, not cached. |
+| `storage_path` | O(u) path processing, for path length u | O(u); includes filesystem resolution/checks |
+
+## Backend: database
+
+Source: [database.py](../backend/app/database.py). `s` denotes one row's serialized
+fields; `S` denotes supplied JSON data. Read/return operations include decoding.
+`assets_project` is not covering for `SELECT *`, so the conservative asset-list
+bound includes an indexed row lookup for each matching asset.
+
+| Method | Time upper bound in the stated SQL model | Extra RAM / notes |
+| --- | --- | --- |
+| `Database.__init__` | O(1) for a new empty database or ordinary existing-schema check | O(1) application state; existing-file recovery/WAL work is additional |
+| `Database.connect` | O(1) wrapper + enclosed transaction | O(1) wrapper; SQLite connection/cache/commit work additional |
+| `Database.decode` | O(s) | O(s); parses up to four JSON columns |
+| `Database.project` | O(log P + s) | O(s) |
+| `Database.projects` | O(P log P + S_P) | O(P + S_P); scan, sort and return every project |
+| `Database.create_project` | O(log P + S) | O(S); default settings and returned project |
+| `Database.update_project` | O(log P + S) | O(S); JSON serialization and reading the updated project |
+| `Database.assets` | O((A + 1) log N_A + A log A + S_A) | O(A + S_A); index selects project, separate sort orders creation time |
+| `Database.asset` | O(log N_A + s) | O(s) |
+| `Database.add_asset` | O((A + 1) log N_A + log P + S) | O(S) application data; SUM visits all selected project's assets before insert |
+| `Database.update_asset_metadata` | O(log N_A + S) | O(S); serializes metadata |
+| `Database.job` | O(log N_J + H) | O(H); decodes full payload/result |
+| `Database.jobs` | O(N_J + J log J + S_J) | O(J + S_J); scans whole jobs table, sorts selected project |
+| `Database.job_by_request` | O(log N_J + H) | O(H); unique request-ID index |
+| `Database.enqueue` | O(log N_J + log P + H) | O(H); validates duplicate payload or serializes immutable snapshot; indexes enforce uniqueness |
+| `Database.claim` | O(log N_J + H) | O(H); queue index avoids scanning all queued jobs |
+| `Database.progress` | O(log N_J + length of phase) index/parameter work | O(length of phase) application parameters; full SQLite row-write cost additional |
+| `Database.finish` | O(log N_J + S + length of error) | O(S + length of error); serializes result and updates indexes |
+| `Database.cancel` | O(log N_J + H) | O(H); returns a decoded job after update |
+| `Database.recover_interrupted` | O((r + 1) log N_J), r = interrupted rows | Up to O(r) engine working IDs; fixed wrapper; row-update/journal bytes additional |
+| `Database.runtime_set` | O(log R + S) | O(S) |
+| `Database.runtime_get` | O(log R + S) | O(S) |
+| `Database.runtime_pop` | O(log R + S) | O(S); read and delete in one transaction |
+| `Database.checkpoint` | O(log N_J + S) | O(S); stores a serialized result |
+
+The following `EXPLAIN QUERY PLAN` results were obtained using the current schema
+in a disposable in-memory SQLite database. No user database was changed. These
+are schema-level evidence, not a timing benchmark or a promise that every future
+planner/statistics combination chooses exactly the same plan:
+
+```text
+projects: SCAN projects; USE TEMP B-TREE FOR ORDER BY
+assets:   SEARCH assets USING INDEX assets_project (project_id=?);
+          USE TEMP B-TREE FOR ORDER BY
+jobs:     SCAN jobs; USE TEMP B-TREE FOR ORDER BY
+claim:    SEARCH jobs USING INDEX jobs_queue (status=?)
+```
+
+The partial unique active-job index only covers queued/running jobs; it cannot
+serve the complete history query. SQLite documents indexed searches, scans and
+temporary sorting in its [query planner guide](https://www.sqlite.org/queryplanner.html)
+and [EXPLAIN reference](https://www.sqlite.org/eqp.html).
+
+## Backend: media and rendering
+
+Sources: [media.py](../backend/app/media.py), [render.py](../backend/app/render.py).
+Every tool invocation also pays the `binary` lookup cost unless an explicit
+executable path is configured. For image decode/encode, `T_image` and `M_image`
+denote Pillow/codec work; O(B + Q) is a useful conservative fixed-format working
+data estimate, not a bound on arbitrary third-party codec implementation details.
+
+| Function | Time upper bound / delegated work | Extra RAM; disk |
+| --- | --- | --- |
+| `sha256` | O(B) | O(1); installed Python uses a reusable 256 KiB buffer |
+| `probe` | `binary` + T_probe + O(S), S = ffprobe JSON/stderr | O(S) wrapper + M_probe; captured metadata is not necessarily constant-size |
+| `stream_duration` | O(1) for bounded numeric metadata | O(1) |
+| `inspect_media` | Image verification or `probe` + O(number of streams + S) | Image parser memory or O(S); no whole-video Python read. Pixel/format checks are fixed scalar checks after metadata is available. |
+| `normalized_image` | T_image | M_image, including decoded/converted pixels O(Q); normalized PNG on disk |
+| `run_ffmpeg` | `binary` + T_ff + O(p) wrapper iterations + p × cancellation callback | O(1) normal wrapper + M_ff; log O(X) disk. **Failure reads the entire log before slicing its last 1,200 characters: O(X) extra time and RAM.** |
+| `input_options` | O(u) for a path of length u | O(u); fixed number of arguments |
+| `plan_clips` | O(C²) | O(C) |
+| `write_subtitles` | O(K log K + L) | O(K + L); output subtitle text also O(K + L) disk under bounded numeric fields |
+| `write_subtitles.timestamp` | O(1) for bounded timestamps | O(1) |
+| `render_video` | O(S + A + C² + K log K + L) own orchestration + all image/probe/FFmpeg work + callback costs | O(S + A + C + K + L) Python data, plus maximum delegated process/image memory and failure log; disk O(V + B_out + X + K + L) |
+
+`render_video` calls the media tools sequentially. It does not retain all decoded
+video frames in Python memory. It does retain intermediate MP4s on disk until a
+successful final export, then removes those generated media intermediates.
+
+Why `plan_clips` is quadratic: initial allocation and final construction are O(C).
+The correction loop calls `sum(frame_counts)` and `max(...)`, both O(C), each
+iteration. Applying a minimum of one frame can create O(C) excess frames; the
+loop removes one at a time. Thus O(C) × O(C) = O(C²), not O(number of output frames
+× C). A direct current-code example with 40 photos, one capacity of 600 seconds,
+39 capacities of 0.25 seconds, and a two-second target allocates 98 frames first
+and performs 38 corrections to reach 60 frames. The returned total was checked.
+
+The subtitle sorting key lambda is O(1); the sorted/list comprehensions' costs
+are included in the enclosing function.
+
+## Backend: AI and transcription
+
+Source: [providers.py](../backend/app/providers.py).
+
+| Function | Time upper bound / delegated work | Extra RAM; disk |
+| --- | --- | --- |
+| `generate_script` | O(L + S) local request/response handling + T_net/provider | O(L + S); a single API call is not an O(1) end-to-end computation |
+| `captions_from_alignment` | O(N + L²) conservative worst case; ordinary short groups near O(N + L) | O(N + L) conservative output/working bound |
+| `synthesize` | O(script length + B + N + L²) + provider/network work | O(script length + B + N + L); whole JSON/base64 response and decoded MP3 coexist; MP3 O(B) disk |
+| `whisper_model` | Cache hit O(1) for bounded arguments; miss = download/load cost | Model O(W) persists in a one-entry cache; downloaded weights also on disk |
+| `transcribe` | T_ff + model load/inference + O(U + N + L²) conservative text/sample overhead + callbacks | O(U + N + L + W) + model workspace; temporary raw audio O(U) disk, removed after loading; captions retained |
+
+In `captions_from_alignment`, a long run of whitespace can leave the growing
+string unflushed while `strip()` scans it repeatedly. This supplies a quadratic
+worst-case example independent of whether Python optimizes a particular `+=`.
+Transcription similarly builds text and repeatedly strips it; its text bound is
+conservative, with normal short caption groups much cheaper. These are local
+text-processing bounds, not estimates of provider/model compute.
+
+`transcribe` uses `numpy.fromfile`, loading the complete mono 16 kHz float32
+waveform. That waveform alone costs 16,000 × 4 = **64,000 bytes/second**:
+approximately **36.6 MiB for ten minutes**, before model weights, inference
+workspace and captions. The decoder's current 1,800-second ceiling permits up to
+about **109.9 MiB** of raw samples. The 600-second export limit is a different limit.
+
+The `max_bytes` check in `synthesize` occurs after receiving/parsing/decoding the
+provider response. It does not establish a constant-RAM streaming bound on that
+response.
+
+## Backend: worker
+
+Source: [worker.py](../backend/app/worker.py). For the job's actual callbacks:
+
+- `progress` lambda: `Database.progress`, roughly O(log N_J) logical index work
+  for bounded phase text.
+- `cancelled` lambda: **O(log N_J + H) time and O(H) RAM** because it calls
+  `Database.job`, decoding the whole snapshot to inspect one flag.
+- Hence `p` cancellation checks add O(p(log N_J + H)) work, not O(p) with a
+  cost-free flag. `run_ffmpeg` normally checks every 0.15 seconds while running.
+
+| Function | Time upper bound / composition | Extra RAM |
+| --- | --- | --- |
+| `worker_lock` | O(1) acquire/release operations + enclosed work | O(1); tiny persistent lock file |
+| `maybe_apply` | O(S + log P), S = old/new project settings and script | O(S); JSON round-trip performs a deep copy |
+| `execute_job` | Branch-dependent; see below | Branch-dependent, plus resident job snapshot O(H) |
+| `process_one` | `claim` + `execute_job` + `finish`; failure may also read the job | O(H) + branch peak working memory; traceback/log text additional on error |
+| `main` | Intentionally runs indefinitely; over t seconds sum all processed job costs and idle/heartbeat iterations | Peak active-job memory + retained model + fixed worker state; database/media disk grows with retained results |
+| `main.heartbeat` | O(log R) per heartbeat with bounded value; total proportional to heartbeat count | O(1) application state |
+
+`execute_job` branch composition:
+
+| Kind | Work beyond the common job/callback overhead |
+| --- | --- |
+| render | `render_video` |
+| script | `generate_script` + `maybe_apply` |
+| narration, cache hit | O(script length) fingerprint + `Database.assets` + O(A) search + `maybe_apply` |
+| narration, cache miss | Cache search above + `synthesize` + `inspect_media` + O(B) hashing + `add_asset` + `maybe_apply` |
+| transcription | O(A) source search + `transcribe` + metadata serialization/update + `maybe_apply` |
+| publish | `publish` |
+
+`next(generator)` can stop early, but its worst case scans all candidate assets.
+In the narration branch the preceding `Database.assets` already materializes
+the complete asset list even if the first asset is the cache hit.
+
+## Backend: YouTube
+
+Source: [youtube.py](../backend/app/youtube.py). OAuth JSON documents, URLs,
+metadata and provider responses are represented by `S` in the relevant rows.
+
+| Function | Time upper bound / delegated work | Extra RAM; disk |
+| --- | --- | --- |
+| `atomic_json` | O(S) serialization/write | O(S) conservative encoding bound; O(S) temporary and final file space |
+| `client_file` | O(u) path processing | O(u) |
+| `token_file` | O(u) path construction | O(u) |
+| `connection_status` | O(S) token-file read/parse | O(S) |
+| `make_flow` | O(S) client JSON parse/validation + OAuth-library setup | O(S) |
+| `begin_authorization` | `make_flow` + O(log R + S) state storage and URL creation | O(S) |
+| `complete_authorization` | O(log R + S) + token exchange/channel query + `atomic_json` | O(S); stores token/channel file |
+| `authorized_token` | O(S) read/parse; refresh adds network + O(S) rewrite | O(S) |
+| `validate_upload_url` | O(u), u = URL length | O(u) |
+| `upload_resumable` | O(B + S + r b) local byte work + r request costs + callbacks; b = 8 MiB, r = actual chunk requests | O(b + S); receipt O(S) disk; existing source file is not copied wholesale into RAM |
+| `upload_resumable.accept` | O(S) response parsing/receipt write | O(S); range-only normal response small |
+| `publish` | `authorized_token` + `upload_resumable` + checkpoint + optional O(A) asset search and thumbnail decode/resize/upload | Upload peak or M_image + thumbnail bytes, plus O(H + S) job data; temporary thumbnail deleted |
+
+For normal full-chunk acknowledgements, `r = ceil(remaining bytes / b)`, so upload
+byte work is O(B + S) and peak buffer size is independent of video length. The
+full-file fingerprint is recomputed even for an already-completed receipt.
+
+A strict protocol-progress caveat: the code accepts a partial positive advance;
+it only rejects zero/backward progress. If every response advances one byte,
+there can be O(B) requests and O(Bb) resent byte work. With fixed b this is still
+O(B) in B, but the constants and request count are radically worse than one
+request per chunk. Infinite stalls are not accepted as successful progress;
+transport failure, cancellation, or no-progress raises an error. No finite
+network latency bound follows from the code's Big O analysis.
+
+## Backend: API endpoints and validation
+
+Source: [main.py](../backend/app/main.py). Functions below are nested inside
+`create_app`. Referenced database/media/provider function costs are defined above;
+this notation includes delegated work instead of incorrectly labeling a thin
+endpoint O(1). HTTP JSON serialization adds O(response bytes) time and memory.
+
+| Function | Time upper bound / composition | Extra RAM / output |
+| --- | --- | --- |
+| `create_app` | Configuration + fixed route/middleware registration | Fixed application structure plus configuration |
+| `lifespan` | `Settings.prepare` + `Database.__init__` | Corresponding initialization space |
+| `local_write_guard` | O(header bytes examined) + `call_next` | Small own state + downstream request memory; does not read file content itself |
+| `conflict_handler`, `validation_handler` | O(error text length) | O(error text length) JSON response |
+| `database` | O(1) | O(1); returns a reference |
+| `get_project` | `Database.project` | Returned project size |
+| `get_job` | `Database.job` | O(H) |
+| `health` | O(1) | O(1) |
+| `status` | `runtime_get` + two `binary` searches + `connection_status` | Corresponding metadata/search space |
+| `list_projects` | `Database.projects` + response serialization | O(P + S_P) |
+| `create_project` | `Database.create_project` | Returned project size |
+| `project_detail` | `project` + `assets` + `jobs` + JSON serialization | O(S + A + S_A + J + S_J) |
+| `save_project` | Project lookup + `assets` + O(A + C + S) validation/copy + `update_project` | O(A + S_A + C + S); referenced-asset set lookups use the stated hash assumption |
+| `upload_asset` | Project lookup + O(B) copy/hash + `inspect_media` + `add_asset` | Copy loop uses a fixed 1 MiB chunk; inspection, parsed metadata and framework multipart buffers additional; source O(B) disk |
+| `asset_content` | `Database.asset` + O(1) response setup; file transfer O(B_served) | Metadata + streaming buffers; source already on disk |
+| `submit_job` | Request lookup + project/asset reads + O(A + H) snapshot work + `enqueue`; publishing also calls `jobs` and scans it | O(A + S_A + H), plus O(J + S_J) on publishing path |
+| `job_detail` | `get_job` + response serialization | O(H) |
+| `cancel_job` | `get_job` + `Database.cancel` | O(H) |
+| `exported_video` | `get_job` + file-response setup + O(B_served) transfer | O(H) + streaming buffers |
+| `youtube_connect` | `begin_authorization` | Its corresponding bounds |
+| `youtube_callback` | `complete_authorization` + small redirect | Its corresponding bounds |
+| `youtube_disconnect` | O(1) bounded-path unlink and response | O(1); does not contact Google |
+
+Installed Starlette uses 64 KiB for the ordinary `FileResponse` streaming path;
+an ASGI server can provide another file-send path. Multipart files spool after
+1 MiB per part in the installed parser. This is **not** a proof that a whole
+arbitrary multipart request or media inspection always uses O(1) RAM: there can
+be multiple parts, metadata, framework buffers and image decoding. The fixed
+buffer claim applies to our per-file copy loop and ordinary streaming path.
+
+Source: [schemas.py](../backend/app/schemas.py).
+
+| Function/model operation | Time | Extra RAM |
+| --- | --- | --- |
+| `Caption.ordered` | O(1) | O(1); compares two numbers |
+| Pydantic validation/dump of `Clip`, `Caption`, `PublishingSettings`, `ProjectCreate`, `JobRequest`, `GeneratedScript` | O(S) conventional input traversal/text-validation bound for these schemas | O(S) materialized validated/dumped data |
+| Validation/dump of `EditSettings`, `ProjectUpdate` | O(C + K + S) | O(C + K + S); lists and strings are traversed, not constant-size merely because a method call is short |
+| `StrictModel` | No custom function | Configuration inherited by the models above |
+
+## Frontend: API helpers and pages
+
+| File/function | Time | Extra RAM / notes |
+| --- | --- | --- |
+| `api.ts`: `api` | O(request/response/header/error-detail bytes) local work + backend/network | O(response/header/error-detail bytes); FormData file transfer is browser-managed, not explicitly loaded into a JS byte array |
+| `assetUrl`, `videoUrl` | O(ID length), O(1) for bounded IDs | Same-sized output string |
+| `formatTime` | O(1) for bounded finite numbers | O(1) formatted text |
+| `activeJob` | O(1) | O(1) |
+| `layout.tsx`: `RootLayout` | O(1) own element wrapper | O(1); children rendering additional |
+| `page.tsx`: `Home` | O(1) own wrapper + `Workspace` | Child cost additional |
+| `setup/page.tsx`: `SetupPage` | O(1) fixed JSX + `ConnectionCheck` | O(1) own elements |
+| `connection-check.tsx`: `ConnectionCheck` | O(1) per own render | O(1) |
+| `checkConnection` | O(S) response parse + network/backend; expected health payload fixed | O(S) |
+
+The error-formatting `map`, `slice`, `join` and JSON-fallback callback in `api`
+are included above; mapping each validation error costs its location/message
+length, not just the number of errors.
+
+## Frontend: workspace
+
+Source: [workspace.tsx](../frontend/src/components/workspace.tsx). Let `Refresh`
+mean the three endpoint costs plus response parsing, local bookkeeping and
+downstream renders described in the `refresh` row. Setter costs below describe
+the synchronous handler; scheduled rerenders are separate.
+
+| Function/callback | Time | Extra RAM / notes |
+| --- | --- | --- |
+| `normalize` | O(1) | O(1); shallow fixed-field copies, no traversal of clip/caption arrays |
+| `Workspace` | O(P + J + displayed text) own render + active editor component | O(P) own elements + child elements; persistent fetched data O(S_P + S_A + S_J + S) |
+| `acceptDraft` | O(1) | O(1) shallow copies/references; schedules state updates |
+| `refresh` | `list_projects` + `status` + optional `project_detail`; O(S_P + S_A + S_J + S + J) local parse/map/scan | O(S_P + S_A + S_J + S + J); old/new responses can coexist temporarily |
+| `poll` | One `refresh` per iteration + O(error length) | Per-refresh peak; repeats 2.5 seconds after previous completion, not a finite overall function |
+| `beforeUnload` | O(1) excluding human interaction | O(1) |
+| `update`, `updateSettings` | O(1) synchronous fixed-field shallow copies | O(1); rerenders additional |
+| `action` | O(1) wrapper + supplied `work` + error-message handling | Supplied work's space; wrapper fixed |
+| `selectProject` | `refresh` + O(1) own changes | Refresh space; waiting for user confirmation is not algorithmic CPU work |
+| `createProject` | O(name length) + create endpoint + `refresh` | Response/refresh space |
+| `save` | Clean draft O(1); dirty draft O(S) serialization + save endpoint/response | O(S) |
+| `run` | `save` + command serialization + submit endpoint + `refresh` | Returned job O(H) and refresh space |
+| `upload` | Sum of f upload requests + O(f + error-text bytes) + one `refresh` | O(f + accumulated error text) JS bookkeeping + refresh and browser transport buffers; files sent sequentially |
+| `cancel` | Cancel endpoint + `refresh` | O(H) response + refresh space |
+| `applyResult` | O(A) for generated-narration asset search; other branches O(1) reference assignment | O(1) new handler objects; existing caption arrays are referenced, not deep-copied |
+
+Anonymous workspace callbacks: project/notification/form setters and beforeunload
+cleanup are O(1) under bounded text. Sidebar `map` is O(P); job-state `find`/`map`/
+`some` are O(J). Poll timer setup/cleanup is O(1). Save click is `save + refresh`;
+connect is `save + youtube_connect + navigation`; disconnect is
+`youtube_disconnect + refresh`. The supplied `action` closures carry the same
+costs as their named operation. Confirm/reload assigns a shallow normalized draft.
+
+## Frontend: editor components and inline events
+
+| File/function or event | Time | Extra RAM / notes |
+| --- | --- | --- |
+| `MediaEditor` | O(A + C A + C) per render | O(A + C) elements; nested `find` inside sequence `map` |
+| `MediaEditor.add` | O(C) | O(C); spreads the whole clips array |
+| `MediaEditor.change` | O(C) | O(C); maps the clips array |
+| `MediaEditor.move` | O(C) | O(C); copies array before constant-time swap |
+| Media remove-clip callback | O(C) | O(C); filter creates another array |
+| Media file-input callback | O(f) + delegated `upload`, f = selected files | O(f) File references from `Array.from` |
+| Media narration/format/fit/duration callbacks | O(1) own work | O(1) shallow objects, then workspace/component rerender |
+| `StoryEditor` | O(A + K + L) own render | O(A + K + L) conservative elements/word-count splitting; L includes script/displayed text |
+| Story narration-select callback | O(A) search | O(1) new object; reuses selected asset's captions |
+| Story add/edit/remove-caption callbacks | O(K) | O(K); array spread/map/filter. Changed text creation may add its length. |
+| Story script/topic/voice/language/volume/subtitle callbacks | O(1) reference/scalar update, plus text handling if copied by the control | Rerender cost additional; generation/transcription buttons delegate to `run` |
+| `ExportEditor` | O(A + J + displayed result/error text) | O(A + J) elements/filter results, plus generated strings; separate list scans add, they do not multiply |
+| `changePublishing` | O(1) fixed-field shallow copy | O(1); description string shared, not copied by object spread |
+| Export selection/confirmation/toggle/input callbacks | O(1) own work | O(1), plus delegated state update/rerender |
+| Export render/upload/retry/cancel/connect/disconnect/apply-result callbacks | Corresponding `run`, `cancel`, connection, or `applyResult` cost | Corresponding delegated operation; building a fixed-field command is O(1) |
+
+`StoryEditor` renders K callbacks containing `captions.map(...)`, but creating a
+callback does not execute its body. Therefore rendering is not O(K²) solely for
+that reason. One edit is O(K), and K separate edits can total O(K²). Similarly,
+the several sequential filters/scans in `ExportEditor` remain O(A + J), not O(J²).
+
+## PowerShell scripts
+
+These scripts have top-level commands rather than named functions. `D` is the
+tool-directory traversal size, `Z` compressed archive bytes, `Y` expanded bytes.
+
+| Script | Time | Memory/disk |
+| --- | --- | --- |
+| `Check-Setup.ps1` | O(D) searches + fixed version subprocesses/dependency loading | Traversal/subprocess output memory; no media-size-dependent work |
+| `Install-FFmpeg.ps1` | Existing install O(D); fresh install download/hash/extraction + O(D) | Tool/network/extractor working memory; O(Z + Y) local disk; no claim of constant extractor memory |
+| `Create-SampleClips.ps1` | O(D) tool search + four fixed FFmpeg fixture generations if absent | Encoder workspace; generated fixture files on disk; existing fixtures skipped |
+| `Create-DemoNarration.ps1` | Installed-voice enumeration + speech synthesis of fixed text | Speech-engine workspace; generated WAV on disk; existing file skipped |
+| `Start-Backend.ps1` | O(1) own launcher operations + long-running server | Server and development reload watcher costs dominate |
+| `Start-Worker.ps1` | O(1) own launcher operations + `worker.main` | Worker/model/active-job costs above |
+| `Start-Frontend.ps1` | O(1) own launcher operations + Next dev server/build/watch | Framework build/server costs; no finite total runtime while serving |
+| `Test-Backend.ps1` | O(1) own directory setup + test collection and sum of test workloads | Pytest/fixture peaks; generated test media retained in disposable test-run directories |
+
+## Current limits and growth priorities
+
+The code currently caps clips at 40, editable captions at 2,000 (300 characters
+each), script text at 12,000 characters, imports at 200 MiB/file and 2 GiB of source
+media/project, and exports at 600 seconds/30 fps/1080p. These are practical limits;
+they do not make all algorithms meaningfully O(1). Projects, completed jobs,
+exports and logs can continue accumulating. Provider-generated timing arrays and
+responses also do not inherit every editor-field limit before they are parsed.
+
+For a future performance change, measure first, then consider:
+
+1. Paginate history/projects and return lightweight polling summaries. The current
+   snapshots deliberately preserve reproducibility but need not be resent every poll.
+2. Add an index on `jobs(project_id, created_at)` and consider
+   `assets(project_id, created_at)` / `projects(updated_at)`. Indexes remove scans
+   or sorts but do not remove the O(returned bytes) cost of an unbounded response.
+3. Read only `cancel_requested` in worker polling instead of decoding full payloads.
+4. Build an asset-ID map once per media-panel render: expected O(A + C) time using
+   O(A) extra references, replacing O(A C) repeated searches.
+5. Replace repeated full-array frame corrections if clip limits grow. There is no
+   urgent evidence that the current 40-clip planner dominates render time.
+6. Tail failure logs without reading the entire file; bound provider-response
+   buffering if large or malformed upstream data becomes an observed problem.
+
+No application algorithm, index or schema was changed during this review. For a
+junior interview, start by explaining `sha256`, `plan_clips`, `MediaEditor`, and
+`Database.jobs`: they demonstrate streaming memory, repeated scans, nested scans,
+and the difference between application code and a database execution plan.
