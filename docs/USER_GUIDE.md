@@ -15,8 +15,18 @@ extensions are shown in the import area. Files are copied into project storage;
 their original locations are not modified. Invalid media is rejected rather than
 accepted solely because its extension looks correct.
 
-Click **Add to sequence** on a video or photo. Use the arrows to change its order,
-or × to remove it from the sequence without deleting the source. A video's **Start**
+Click **Add to sequence** on a video or photo. The sequence can contain 0–40 clips;
+the same source can appear several times with independent trims. Each occurrence
+keeps its identity and settings when moved. To rearrange it:
+
+- Drag its grip onto another row to take that row's position.
+- Enter a position in **Move to**, then press Enter or leave the field. Escape
+  cancels the entry; invalid positions leave the sequence unchanged.
+- Use the up/down arrows, or focus the grip and press **Alt + ↑ / ↓**, **Home**
+  (first position), or **End** (last position).
+
+Use × to remove a clip without deleting its source. Click **Save project** to
+persist the new order. A video's **Start**
 is the trim-in time. **Duration** is its usable capacity, capped by the remaining
 video length. Photos can be extended to cover the narration. Export length is
 distributed across the sequence; unused clip tails are trimmed.

@@ -112,3 +112,48 @@ def test_saved_project_survives_api_restart(editor):
     project = new_project(client)
     with TestClient(create_app(settings), base_url="http://127.0.0.1") as restarted:
         assert restarted.get(f"/api/projects/{project['id']}").json()["project"]["name"] == "Test story"
+
+
+def test_clip_nodes_reorder_and_persist_without_changing_queued_render(editor):
+    client, database, settings = editor
+    project = new_project(client)
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 64), "blue").save(buffer, "PNG")
+    asset = client.post(f"/api/projects/{project['id']}/assets",
+                        files={"file": ("card.png", buffer.getvalue(), "image/png")}).json()
+    update = {key: project[key] for key in ("name", "topic", "script", "language", "version", "settings")}
+    update["settings"]["clips"] = [{"id": "opening", "asset_id": asset["id"], "start": 0, "duration": 2},
+                                   {"id": "closing", "asset_id": asset["id"], "start": 0, "duration": 7}]
+    saved = client.put(f"/api/projects/{project['id']}", json=update).json()
+    queued = client.post(f"/api/projects/{project['id']}/jobs", json={"kind": "render", "request_id": "ordered-snapshot"}).json()
+    update["version"] = saved["version"]
+    update["settings"]["clips"].reverse()
+    response = client.put(f"/api/projects/{project['id']}", json=update)
+    assert response.status_code == 200, response.text
+    assert [clip["id"] for clip in response.json()["settings"]["clips"]] == ["closing", "opening"]
+    assert [clip["duration"] for clip in response.json()["settings"]["clips"]] == [7, 2]
+    assert [clip["id"] for clip in database.job(queued["id"])["payload"]["project"]["settings"]["clips"]] == ["opening", "closing"]
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as restarted:
+        assert restarted.get(f"/api/projects/{project['id']}").json()["project"]["settings"]["clips"] == response.json()["settings"]["clips"]
+
+
+def test_sequence_allows_repeated_assets_but_rejects_duplicate_node_ids_and_over_40(editor):
+    client, _, _ = editor
+    project = new_project(client)
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 64), "green").save(buffer, "PNG")
+    asset = client.post(f"/api/projects/{project['id']}/assets",
+                        files={"file": ("card.png", buffer.getvalue(), "image/png")}).json()
+    update = {key: project[key] for key in ("name", "topic", "script", "language", "version", "settings")}
+    # Existing API clients can omit occurrence IDs; each receives a new distinct ID.
+    update["settings"]["clips"] = [{"asset_id": asset["id"], "duration": 1} for _ in range(40)]
+    response = client.put(f"/api/projects/{project['id']}", json=update)
+    assert response.status_code == 200, response.text
+    saved = response.json()
+    assert len({clip["id"] for clip in saved["settings"]["clips"]}) == 40
+    update["version"] = saved["version"]
+    update["settings"]["clips"] = saved["settings"]["clips"]
+    update["settings"]["clips"][1]["id"] = update["settings"]["clips"][0]["id"]
+    assert client.put(f"/api/projects/{project['id']}", json=update).status_code == 422
+    update["settings"]["clips"] = [{"asset_id": asset["id"], "duration": 1} for _ in range(41)]
+    assert client.put(f"/api/projects/{project['id']}", json=update).status_code == 422

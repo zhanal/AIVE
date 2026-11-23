@@ -100,6 +100,7 @@ From the project root:
 .\.venv\Scripts\python.exe -m pip check
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Backend.ps1
 cd frontend
+npm.cmd test
 npm.cmd run typecheck
 npm.cmd run build
 cd ..
@@ -110,6 +111,8 @@ in both aspect ratios, API validation and persistence, job races/recovery, AI
 adapter contracts, OAuth state/PKCE, and resumable uploads with simulated network
 failure. Provider contract tests use mocks and do not spend credits or upload to
 YouTube. Actual model transcription and browser checks are recorded separately.
+Frontend tests check sequence ordering, stable clip identity, immutable updates,
+invalid moves, and repeated rearrangement at the 40-clip limit.
 Stop the frontend dev server before a production build if it is using the same
 `.next` directory.
 

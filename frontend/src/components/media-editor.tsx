@@ -1,22 +1,39 @@
 "use client";
 
+import { useMemo, useRef, useState } from "react";
 import { Asset, Clip, EditSettings, assetUrl, formatTime } from "@/lib/api";
+import { moveClip } from "@/lib/sequence";
 
 export function MediaEditor({ assets, settings, update, upload, uploading }: {
   assets: Asset[]; settings: EditSettings; update: (value: Partial<EditSettings>) => void;
   upload: (files: File[]) => Promise<void>; uploading: string;
 }) {
+  const assetById = useMemo(() => new Map(assets.map(asset => [asset.id, asset])), [assets]);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const dragSource = useRef<string | null>(null);
+
   function add(asset: Asset) {
-    update({ clips: [...settings.clips, { asset_id: asset.id, start: 0,
+    if (settings.clips.length >= 40) return;
+    update({ clips: [...settings.clips, { id: crypto.randomUUID(), asset_id: asset.id, start: 0,
       duration: Math.min(5, asset.metadata.duration ?? 5) }] });
+    setAnnouncement(`Added ${asset.name} at position ${settings.clips.length + 1}.`);
   }
-  function change(index: number, value: Partial<Clip>) {
-    update({ clips: settings.clips.map((clip, position) => position === index ? { ...clip, ...value } : clip) });
+  function change(id: string, value: Partial<Pick<Clip, "start" | "duration">>) {
+    update({ clips: settings.clips.map(clip => clip.id === id ? { ...clip, ...value } : clip) });
   }
-  function move(index: number, offset: number) {
-    const clips = [...settings.clips];
-    [clips[index], clips[index + offset]] = [clips[index + offset], clips[index]];
+  function move(id: string, position: number) {
+    const clips = moveClip(settings.clips, id, position);
+    if (clips === settings.clips) return;
     update({ clips });
+    const node = clips[position];
+    setAnnouncement(`Moved ${assetById.get(node.asset_id)?.name ?? "clip"} to position ${position + 1} of ${clips.length}.`);
+  }
+  function finishDrag() {
+    dragSource.current = null;
+    setDraggedId(null);
+    setDropTargetId(null);
   }
   return <div className="stack">
     <section className="panel">
@@ -46,15 +63,58 @@ export function MediaEditor({ assets, settings, update, upload, uploading }: {
     <section className="panel">
       <div className="section-heading"><div><p className="eyebrow">02 / THE CUT</p><h2>Build your sequence</h2></div><span className="pill">{settings.clips.length} / 40 clips</span></div>
       <p className="muted">Clips play in this order. Start selects where a video begins; duration sets its maximum usable length. The renderer shortens clips to fit your narration and can extend photos when more time is needed.</p>
+      <p className="sequence-help" id="sequence-help">Drag the grip to another position, use the arrows, or enter a position and press Enter. With a grip focused, use Alt + ↑ / ↓, Home, or End.</p>
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
       {!settings.clips.length && <div className="empty small-empty">Add a video or photo from your library to start your sequence.</div>}
-      <ol className="sequence">{settings.clips.map((clip, index) => {
-        const asset = assets.find(item => item.id === clip.asset_id);
-        return <li className="clip" key={`${clip.asset_id}-${index}`}>
+      <ol className="sequence" aria-label="Clip sequence">{settings.clips.map((clip, index) => {
+        const asset = assetById.get(clip.asset_id);
+        return <li className={`clip${draggedId === clip.id ? " is-dragging" : ""}${dropTargetId === clip.id ? " is-drop-target" : ""}`} key={clip.id} data-clip-id={clip.id}
+          onDragOver={event => {
+            if (!dragSource.current || dragSource.current === clip.id || event.currentTarget.closest("fieldset")?.disabled) return;
+            event.preventDefault(); event.dataTransfer.dropEffect = "move";
+            setDropTargetId(clip.id);
+          }}
+          onDragLeave={event => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropTargetId(current => current === clip.id ? null : current);
+          }}
+          onDrop={event => {
+            event.preventDefault();
+            if (dragSource.current && !event.currentTarget.closest("fieldset")?.disabled) move(dragSource.current, index);
+            finishDrag();
+          }}>
+          <button type="button" className="icon-button drag-handle" draggable aria-label={`Reorder clip ${index + 1}: ${asset?.name ?? "Missing file"}`} aria-describedby="sequence-help"
+            onDragStart={event => {
+              if (event.currentTarget.closest("fieldset")?.disabled) { event.preventDefault(); return; }
+              dragSource.current = clip.id; setDraggedId(clip.id);
+              event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", clip.id);
+              const row = event.currentTarget.closest("li");
+              if (row) event.dataTransfer.setDragImage(row, 20, 20);
+            }} onDragEnd={finishDrag}
+            onKeyDown={event => {
+              let position: number | undefined;
+              if (event.key === "Home") position = 0;
+              if (event.key === "End") position = settings.clips.length - 1;
+              if (event.altKey && event.key === "ArrowUp") position = index - 1;
+              if (event.altKey && event.key === "ArrowDown") position = index + 1;
+              if (position !== undefined) { event.preventDefault(); move(clip.id, position); }
+            }}><span aria-hidden="true">⠿</span></button>
           <span className="clip-number">{String(index + 1).padStart(2, "0")}</span>
           <div className="clip-name"><strong>{asset?.name ?? "Missing file"}</strong><span>{asset?.kind ?? "unknown"}</span></div>
-          <label>Start (s)<input type="number" min={0} max={1800} step={0.1} value={clip.start} disabled={asset?.kind === "image"} onChange={e => change(index, { start: Number(e.target.value) })} /></label>
-          <label>Duration (s)<input type="number" min={0.25} max={600} step={0.1} value={clip.duration} onChange={e => change(index, { duration: Number(e.target.value) })} /></label>
-          <div className="clip-actions"><button className="icon-button" aria-label={`Move clip ${index + 1} earlier`} disabled={!index} onClick={() => move(index, -1)}>↑</button><button className="icon-button" aria-label={`Move clip ${index + 1} later`} disabled={index === settings.clips.length - 1} onClick={() => move(index, 1)}>↓</button><button className="icon-button" aria-label={`Remove clip ${index + 1}`} onClick={() => update({ clips: settings.clips.filter((_, position) => position !== index) })}>×</button></div>
+          <label>Start (s)<input aria-label={`Clip ${index + 1} start`} type="number" min={0} max={1800} step={0.1} value={clip.start} disabled={asset?.kind === "image"} onChange={e => change(clip.id, { start: Number(e.target.value) })} /></label>
+          <label>Duration (s)<input aria-label={`Clip ${index + 1} duration`} type="number" min={0.25} max={600} step={0.1} value={clip.duration} onChange={e => change(clip.id, { duration: Number(e.target.value) })} /></label>
+          <label className="clip-position">Move to<input key={`position-${index}`} aria-label={`Move clip ${index + 1} to position`} type="number" min={1} max={settings.clips.length} step={1} defaultValue={index + 1}
+            onBlur={event => {
+              const position = Number(event.currentTarget.value) - 1;
+              event.currentTarget.value = String(index + 1);
+              move(clip.id, position);
+            }} onKeyDown={event => {
+              if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+              if (event.key === "Escape") { event.currentTarget.value = String(index + 1); event.currentTarget.blur(); }
+            }} /></label>
+          <div className="clip-actions"><button className="icon-button" aria-label={`Move clip ${index + 1} earlier`} disabled={!index} onClick={() => move(clip.id, index - 1)}>↑</button><button className="icon-button" aria-label={`Move clip ${index + 1} later`} disabled={index === settings.clips.length - 1} onClick={() => move(clip.id, index + 1)}>↓</button><button className="icon-button" aria-label={`Remove clip ${index + 1}`} onClick={() => {
+            update({ clips: settings.clips.filter(node => node.id !== clip.id) });
+            setAnnouncement(`Removed ${asset?.name ?? "clip"}. ${settings.clips.length - 1} clips remain.`);
+          }}>×</button></div>
         </li>;
       })}</ol>
       <div className="form-grid">

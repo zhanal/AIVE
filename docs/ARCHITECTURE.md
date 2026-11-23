@@ -32,6 +32,28 @@ existing job; changing its meaning is rejected. Jobs contain a snapshot of proje
 settings and asset metadata. The database enforces one queued/running job per
 project, and one locked worker processes the queue sequentially.
 
+## Clip identity and order
+
+`settings.clips` is an ordered, variable-length array capped at 40 occurrences.
+Each clip stores `{id, asset_id, start, duration}`. `id` identifies this occurrence;
+`asset_id` identifies the source file, which may be reused. React uses the clip ID
+as its row key, and edits/moves/removals select by ID. A move copies the array of
+references and changes order; it preserves clip objects and never copies media.
+Array movement costs O(C) time and O(C) extra references for C clips.
+
+An asset-ID Map avoids scanning the library for each sequence row. Its build is
+O(A), and lookups use the conventional expected O(1) hash-map model. The complete
+media panel now performs expected O(A + C) work per render, excluding decoding,
+layout, and painting. See `COMPLEXITY.md` for the full cost model.
+
+SQLite schema version 2 assigns missing clip IDs to existing project settings
+inside a startup transaction. The API and worker serialize this migration with
+`BEGIN IMMEDIATE`. Changed projects increment their version so stale drafts
+cannot overwrite the migration. Historical job snapshots remain unchanged.
+Validation assigns IDs for legacy API inputs that omit them and rejects duplicate
+occurrence IDs. Back up storage before upgrading; rollback requires the matching
+source revision and pre-upgrade database.
+
 ## Job state machine
 
 ```mermaid

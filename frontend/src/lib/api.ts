@@ -1,7 +1,7 @@
 export const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 export type Caption = { start: number; end: number; text: string };
-export type Clip = { asset_id: string; start: number; duration: number };
+export type Clip = { id: string; asset_id: string; start: number; duration: number };
 export type Publishing = {
   title: string; description: string; privacy: "private" | "unlisted" | "public";
   thumbnail_asset_id: string | null; made_for_kids: boolean; synthetic_media: boolean;

@@ -1,6 +1,7 @@
 """Validated commands. A render uses a saved snapshot of these settings."""
 
 from typing import Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -10,6 +11,8 @@ class StrictModel(BaseModel):
 
 
 class Clip(StrictModel):
+    # A sequence occurrence has its own identity, even when it reuses an asset.
+    id: str = Field(default_factory=lambda: uuid4().hex, pattern=r"^[A-Za-z0-9_-]{1,80}$")
     asset_id: str = Field(min_length=1, max_length=80)
     start: float = Field(default=0, ge=0, le=1800)
     duration: float = Field(default=5, ge=0.25, le=600)
@@ -49,6 +52,12 @@ class EditSettings(StrictModel):
     captions: list[Caption] = Field(default_factory=list, max_length=2000)
     captions_audio_id: str | None = None
     publishing: PublishingSettings = Field(default_factory=PublishingSettings)
+
+    @model_validator(mode="after")
+    def unique_clip_ids(self):
+        if len({clip.id for clip in self.clips}) != len(self.clips):
+            raise ValueError("Every sequence clip must have a unique ID.")
+        return self
 
 
 class ProjectCreate(StrictModel):

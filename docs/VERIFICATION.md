@@ -6,8 +6,12 @@ behavior, and external-account checks. It is not a production-readiness claim.
 ## Automated checks
 
 - Backend API, persistence, durable jobs, rendering, and provider contract suite:
-  **33 checks passed** in the latest run, including thumbnail-failure recovery,
-  the Windows worker-lock regression, and unequal picture/audio duration checks.
+  **36 checks passed** in the latest run, including thumbnail-failure recovery,
+  the Windows worker-lock regression, unequal picture/audio durations, clip-ID
+  migration, persisted node order, and the 40-clip limit.
+- Frontend sequence suite: **4 checks passed**, covering immutable moves,
+  independent occurrences of one source, invalid positions, and repeated
+  rearrangement of all 40 nodes.
 - The suite includes real FFmpeg exports with photos, video, audio, and captions
   in both 1080 × 1920 and 1920 × 1080, plus cancellation of a running FFmpeg process.
 - Frontend TypeScript and production build passed for the main editor. The final
@@ -73,6 +77,30 @@ separate stream lengths, stale metadata that overstates picture length, a real
 photo/video export covering the 3.01-second narration, and early caption failure.
 The original two-format real-render checks also passed. The frontend was unchanged
 by this fix; its previous TypeScript and production-build results still apply.
+
+## Stable clip nodes and rearrangement
+
+On 2026-11-23 the backend suite passed all 36 tests in 22.11 seconds; the four
+frontend sequence tests, TypeScript check, and production build also passed.
+Migration coverage checks stable IDs after reopening, preserved trims, version
+increments, and unchanged historical job snapshots. API coverage checks persisted
+order after restart, duplicate-ID rejection, repeated assets, and the 40-clip cap.
+
+The production frontend was exercised in the in-app browser using the separate
+`Sequence nodes check` project and two generated sample videos imported via HTTP.
+Three occurrences included two uses of the same video, one trimmed to start at
+7 seconds with a 2-second duration. Direct position entry, End/Home/Alt+Up keyboard
+controls, and a native drag from the second row to the third were observed.
+The moved occurrence retained its ID and trim values, and keyboard focus followed
+its row. An invalid position of 99 left the order unchanged. Removing one clip
+and adding the same source produced a new ID without changing the surviving nodes.
+Saving, reloading, and reopening the project preserved order, IDs, and trims.
+The captured browser error log was empty. No new mobile/touch-drag check is claimed.
+
+Before upgrading local storage, a SQLite backup was saved at
+`storage/backups/before-clip-ids-20261123-074447.sqlite3`. Current storage is schema
+version 2. Local screenshot evidence: `.logs/sequence-nodes.jpg` (ignored by Git).
+This feature check did not invoke paid providers or publish a video.
 
 ## Verification limits
 

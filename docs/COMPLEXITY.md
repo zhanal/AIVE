@@ -1,8 +1,9 @@
 # Time and space complexity of the current editor
 
-Reviewed on 2026-11-23 against source commit `00ce1a9`. This is a static analysis
-of the implementation, not a performance benchmark. It covers all **87 named
-Python application functions/methods**, **33 named frontend functions/callbacks**,
+Reviewed on 2026-11-23 against source commit `00ce1a9`, then updated for stable
+clip nodes, direct rearrangement, and the schema-v2 migration. This is a static
+analysis of the implementation, not a performance benchmark. It covers all
+**88 named Python application functions/methods**, **35 named frontend functions/callbacks**,
 the remaining inline callbacks by behavior, and all eight PowerShell scripts.
 Third-party implementation internals and test fixtures are outside this inventory.
 Their work is included as a separate term where the application calls them.
@@ -66,7 +67,8 @@ large snapshots cost more than ten small status records.
 | Operation | Current bound | Why it matters |
 | --- | --- | --- |
 | Plan a sequence | O(C²) time, O(C) RAM | Repeated full scans while correcting frame allocation; C is currently limited to 40. |
-| Render the media panel | O(A + CA) time, O(A + C) element storage | Every sequence item performs `assets.find(...)`. |
+| Render the media panel | Expected O(A + C) time, O(A + C) storage | Asset-ID Map replaces per-clip library scans; memoized until the assets array changes. |
+| Rearrange one clip node | O(C) time, O(C) extra references | Finds the occurrence by ID, copies the array, then removes/inserts references. No media copying. |
 | Load project history | O(N_J + J log J + S_J) time, O(J + S_J) materialized/sort storage | There is no general project/history index or pagination. |
 | Poll the editor | Fetches all projects and selected project's complete history | Each job contains a saved project/assets snapshot; response size grows with history. |
 | Hash a file | O(B) time, O(1) RAM | Uses a fixed buffer, not a whole-file read. |
@@ -102,13 +104,13 @@ bound includes an indexed row lookup for each matching asset.
 
 | Method | Time upper bound in the stated SQL model | Extra RAM / notes |
 | --- | --- | --- |
-| `Database.__init__` | O(1) for a new empty database or ordinary existing-schema check | O(1) application state; existing-file recovery/WAL work is additional |
+| `Database.__init__` | O(1) for a new empty database or current-schema check; v1→v2 migration O(P log(P+1) + S_P) | Migration materializes all project settings: O(P + S_P) RAM; otherwise O(1) application state. Existing-file recovery/WAL and transaction waiting are additional. |
 | `Database.connect` | O(1) wrapper + enclosed transaction | O(1) wrapper; SQLite connection/cache/commit work additional |
 | `Database.decode` | O(s) | O(s); parses up to four JSON columns |
 | `Database.project` | O(log P + s) | O(s) |
 | `Database.projects` | O(P log P + S_P) | O(P + S_P); scan, sort and return every project |
 | `Database.create_project` | O(log P + S) | O(S); default settings and returned project |
-| `Database.update_project` | O(log P + S) | O(S); JSON serialization and reading the updated project |
+| `Database.update_project` | Expected O(log P + S) | O(S); settings validation (including unique clip IDs), serialization, and reading the updated project |
 | `Database.assets` | O((A + 1) log N_A + A log A + S_A) | O(A + S_A); index selects project, separate sort orders creation time |
 | `Database.asset` | O(log N_A + s) | O(s) |
 | `Database.add_asset` | O((A + 1) log N_A + log P + S) | O(S) application data; SUM visits all selected project's assets before insert |
@@ -322,6 +324,7 @@ Source: [schemas.py](../backend/app/schemas.py).
 | Function/model operation | Time | Extra RAM |
 | --- | --- | --- |
 | `Caption.ordered` | O(1) | O(1); compares two numbers |
+| `EditSettings.unique_clip_ids` | Expected O(C) using the stated hash model | O(C) ID set; rejects repeated occurrence IDs, not repeated asset IDs |
 | Pydantic validation/dump of `Clip`, `Caption`, `PublishingSettings`, `ProjectCreate`, `JobRequest`, `GeneratedScript` | O(S) conventional input traversal/text-validation bound for these schemas | O(S) materialized validated/dumped data |
 | Validation/dump of `EditSettings`, `ProjectUpdate` | O(C + K + S) | O(C + K + S); lists and strings are traversed, not constant-size merely because a method call is short |
 | `StrictModel` | No custom function | Configuration inherited by the models above |
@@ -380,10 +383,14 @@ costs as their named operation. Confirm/reload assigns a shallow normalized draf
 
 | File/function or event | Time | Extra RAM / notes |
 | --- | --- | --- |
-| `MediaEditor` | O(A + C A + C) per render | O(A + C) elements; nested `find` inside sequence `map` |
+| `MediaEditor` | Expected O(A + C) per render | O(A + C) elements and cached asset-ID Map; rebuilding the Map costs O(A) when the assets reference changes |
 | `MediaEditor.add` | O(C) | O(C); spreads the whole clips array |
 | `MediaEditor.change` | O(C) | O(C); maps the clips array |
-| `MediaEditor.move` | O(C) | O(C); copies array before constant-time swap |
+| `MediaEditor.move` | O(C) | O(C); delegates to `moveClip` and announces the new position |
+| `sequence.ts`: `moveClip` | O(C) | O(C) for a real move: ID scan, shallow array copy, removal/insertion shifts. Invalid/same-position moves retain the original array with O(1) extra space. |
+| `MediaEditor.finishDrag` | O(1) own work | O(1); clears drag reference/highlights, schedules rendering |
+| Media drag start/over/leave/end callbacks | O(1) own work under fixed DOM depth | O(1); browser drag-image work and scheduled render costs are separate |
+| Media drop/keyboard/position-entry callbacks | O(C) when invoking `move`; otherwise O(1) | Move space above; fixed input parsing uses bounded UI values |
 | Media remove-clip callback | O(C) | O(C); filter creates another array |
 | Media file-input callback | O(f) + delegated `upload`, f = selected files | O(f) File references from `Array.from` |
 | Media narration/format/fit/duration callbacks | O(1) own work | O(1) shallow objects, then workspace/component rerender |
@@ -400,6 +407,21 @@ costs as their named operation. Confirm/reload assigns a shallow normalized draf
 callback does not execute its body. Therefore rendering is not O(K²) solely for
 that reason. One edit is O(K), and K separate edits can total O(K²). Similarly,
 the several sequential filters/scans in `ExportEditor` remain O(A + J), not O(J²).
+
+The sequence is an ordered dynamic array, with one stable ID per occurrence of a
+source. It can grow or shrink within the retained 40-clip limit. An asset-ID Map
+serves lookup, while the array serves playback order. A Set does not provide the
+indexed move/insert operations needed here (JavaScript Sets do retain insertion
+order). Distinct nodes can reference the same asset without sharing trim values.
+
+The move helper is deliberately O(C), not O(1). A doubly linked list can relink
+known nodes in O(1), but finding a position, rendering, and serializing all clips
+still require traversal; immutable state updates also require care. With at most
+40 nodes, the array is simple to inspect, persist as JSON, and pass to the renderer.
+It copies references, not video bytes. Stable IDs also keep component identity
+attached to the occurrence as its index changes. See React's
+[list-key guidance](https://react.dev/learn/rendering-lists) and
+[array-state guidance](https://react.dev/learn/updating-arrays-in-state).
 
 ## PowerShell scripts
 
@@ -434,14 +456,13 @@ For a future performance change, measure first, then consider:
    `assets(project_id, created_at)` / `projects(updated_at)`. Indexes remove scans
    or sorts but do not remove the O(returned bytes) cost of an unbounded response.
 3. Read only `cancel_requested` in worker polling instead of decoding full payloads.
-4. Build an asset-ID map once per media-panel render: expected O(A + C) time using
-   O(A) extra references, replacing O(A C) repeated searches.
-5. Replace repeated full-array frame corrections if clip limits grow. There is no
+4. Replace repeated full-array frame corrections if clip limits grow. There is no
    urgent evidence that the current 40-clip planner dominates render time.
-6. Tail failure logs without reading the entire file; bound provider-response
+5. Tail failure logs without reading the entire file; bound provider-response
    buffering if large or malformed upstream data becomes an observed problem.
 
-No application algorithm, index or schema was changed during this review. For a
-junior interview, start by explaining `sha256`, `plan_clips`, `MediaEditor`, and
-`Database.jobs`: they demonstrate streaming memory, repeated scans, nested scans,
-and the difference between application code and a database execution plan.
+The subsequent sequence feature implemented the asset-ID Map optimization and
+stable node IDs. For a junior interview, start by explaining `sha256`, `plan_clips`,
+`moveClip`, `MediaEditor`, and `Database.jobs`: they demonstrate streaming memory,
+repeated scans, immutable updates, indexed lookup, and the difference between
+application code and a database execution plan.

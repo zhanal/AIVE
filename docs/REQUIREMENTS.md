@@ -69,13 +69,13 @@ Current detailed evidence and limitations are in `VERIFICATION.md`.
 | R02 | Project create/read/edit and restart persistence tested; browser project creation/editing exercised. |
 | R03 | Actual video/image/audio HTTP imports verified; embedded browser file-picker automation stalled and desktop fallback was stopped by the UI tool's URL verification policy. |
 | R04–R05 | AI adapters, controls, and contract tests implemented; real provider credentials/calls still required. |
-| R06–R07 | Real mixed-media renders and narration-length synchronization verified in both formats. Unequal picture/audio lengths and missing decoded frames have regression coverage. |
+| R06–R07 | Real mixed-media renders and narration-length synchronization verified in both formats. Unequal picture/audio lengths and missing decoded frames have regression coverage. Stable clip nodes support add/remove and direct rearrangement within the 40-clip limit; saved order and queued snapshot isolation are tested. |
 | R08 | Actual local faster-whisper transcription produced four captions; both exports include them. |
 | R09 | Selected narration and background tones mixed in actual exports; perceptual music balance needs review with real content. |
 | R10 | Both formats probed and loaded in browser; actual playback observed; HTTP download integrity/range support verified; browser download automation stalled. |
 | R11–R13 | OAuth/upload/metadata/thumbnail implementation and contract tests; real account connection and approved publishing remain outstanding. |
 | R14 | Persistent states, atomic claims, idempotency, cancellation, stale edits, recovery, and resumable transfers tested. |
-| R15 | Guides and 33 passing backend checks, TypeScript/build verification, browser layout/playback evidence, and known limits recorded. |
+| R15 | Guides, 36 passing backend checks, 4 passing frontend sequence checks, TypeScript/build verification, browser layout/playback/rearrangement evidence, and known limits recorded. |
 | R16 | API, worker, and production frontend passed a clean restart with persisted assets/exports and current CSS. Complete external-provider workflow remains pending. |
 
 The full goal remains incomplete while required live provider/account behavior is

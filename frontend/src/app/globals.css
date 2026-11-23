@@ -121,6 +121,13 @@ input.project-title { font-size: 30px !important; font-weight: 600 !important; l
 .clip label { width: 90px; font-size: 10px; flex-shrink: 0; }
 .clip label input { padding: 7px !important; }
 .clip-actions { display: flex; gap: 3px; }
+.sequence-help { color: #66785d; font-size: 12px; line-height: 1.7; margin-top: 12px; }
+.clip.is-dragging { opacity: .5; }
+.clip.is-drop-target { border-color: #436d37; box-shadow: 0 0 0 2px #c9d9b5; background: #edf5e6; }
+.drag-handle { cursor: grab; touch-action: manipulation; flex-shrink: 0; }
+.drag-handle:active { cursor: grabbing; }
+.drag-handle:focus-visible { outline: 2px solid #436d37; outline-offset: 3px; }
+.clip .clip-position { width: 70px; }
 .icon-button { padding: 5px 8px; color: #5b7353; border-radius: 5px; border: 1px solid transparent; font-size: 19px; line-height: 1; }
 .icon-button:hover:not(:disabled) { background: #e3eadb; border-color: #cad7bc; }
 .empty { text-align: center; color: #7f8b77; line-height: 1.8; border: 1px dashed #d7e1ce; border-radius: 9px; }

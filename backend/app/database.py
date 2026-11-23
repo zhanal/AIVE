@@ -49,10 +49,26 @@ class Database:
         with self.connect() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
-                raise RuntimeError("The database is newer than this application. Restore the matching application version.")
             if version == 0:
                 connection.executescript(SCHEMA)
+            # Serialize startup migrations when the API and worker start together.
+            connection.execute("BEGIN IMMEDIATE")
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if version > 2:
+                raise RuntimeError("The database is newer than this application. Restore the matching application version.")
+            if version == 1:
+                for row in connection.execute("SELECT id,settings FROM projects").fetchall():
+                    settings = json.loads(row["settings"])
+                    changed = False
+                    for clip in settings.get("clips", []):
+                        if "id" not in clip:
+                            clip["id"] = uuid.uuid4().hex
+                            changed = True
+                    if changed:
+                        connection.execute("UPDATE projects SET settings=?,version=version+1 WHERE id=?",
+                                           (json.dumps(settings), row["id"]))
+                # Historical job snapshots deliberately retain their original inputs.
+                connection.execute("PRAGMA user_version=2")
 
     @contextmanager
     def connect(self):
@@ -94,11 +110,12 @@ class Database:
         return self.project(project_id)
 
     def update_project(self, project_id: str, command: dict):
+        settings = EditSettings.model_validate(command["settings"]).model_dump_json()
         with self.connect() as connection:
             changed = connection.execute(
                 "UPDATE projects SET name=?,topic=?,script=?,language=?,settings=?,version=version+1,updated_at=? WHERE id=? AND version=?",
                 (command["name"], command["topic"], command["script"], command["language"],
-                 json.dumps(command["settings"]), time.time(), project_id, command["version"]),
+                 settings, time.time(), project_id, command["version"]),
             ).rowcount
             if not changed:
                 raise ConflictError("This project changed in another operation. Reload before saving.")

@@ -1,4 +1,5 @@
 import copy
+import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -52,3 +53,26 @@ def test_cancellation_and_interruption_are_terminal(tmp_path):
     database.recover_interrupted()
     assert database.job(second["id"])["status"] == "failed"
     assert "Review any external action" in database.job(second["id"])["error"]
+
+
+def test_legacy_clips_receive_persistent_ids_without_changing_job_snapshots(tmp_path):
+    database = Database(tmp_path / "legacy.sqlite3")
+    project = database.create_project("Legacy sequence")
+    legacy = project["settings"]
+    legacy["clips"] = [{"asset_id": "same-source", "start": 1, "duration": 2},
+                       {"asset_id": "same-source", "start": 7, "duration": 3}]
+    snapshot = {"project": {**project, "settings": copy.deepcopy(legacy)}, "assets": []}
+    job = database.enqueue(project["id"], "render", snapshot, "legacy-render")
+    with database.connect() as connection:
+        connection.execute("UPDATE projects SET settings=? WHERE id=?", (json.dumps(legacy), project["id"]))
+        connection.execute("PRAGMA user_version=1")
+    upgraded = Database(database.path)
+    saved = upgraded.project(project["id"])
+    ids = [clip["id"] for clip in saved["settings"]["clips"]]
+    assert len(set(ids)) == 2
+    assert saved["version"] == project["version"] + 1
+    assert [{key: value for key, value in clip.items() if key != "id"} for clip in saved["settings"]["clips"]] == legacy["clips"]
+    assert upgraded.job(job["id"])["payload"] == snapshot
+    assert Database(database.path).project(project["id"]) == saved
+    with upgraded.connect() as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
