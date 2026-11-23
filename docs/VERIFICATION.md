@@ -1,0 +1,91 @@
+# Verification record
+
+Recorded 2026-11-22/23. This separates implementation, automated checks, real local
+behavior, and external-account checks. It is not a production-readiness claim.
+
+## Automated checks
+
+- Backend API, persistence, durable jobs, rendering, and provider contract suite:
+  **29 checks passed** in the final run, including thumbnail-failure recovery and
+  the Windows worker-lock regression.
+- The suite includes real FFmpeg exports with photos, video, audio, and captions
+  in both 1080 × 1920 and 1920 × 1080, plus cancellation of a running FFmpeg process.
+- Frontend TypeScript and production build passed for the main editor. The final
+  check also includes the dedicated `/setup` learning route.
+- Python dependency consistency passed earlier; final check recorded below.
+
+## Actual local workflow
+
+The `Studio demo` project persisted video, image, and audio imports submitted as
+real multipart HTTP requests. Browser automation created the project, arranged
+three visual items, selected narration and music, chose the spoken language,
+started transcription, and rendered both output formats.
+
+The first speech-model run exposed an actual compatibility issue between
+faster-whisper's decoder and PyAV 19 (`metadata_errors` was rejected). The adapter
+now uses the project's bounded FFmpeg decoder to produce mono 16 kHz float samples
+and passes a NumPy array to faster-whisper. A regression test checks that boundary.
+The subsequent real **base** CPU/int8 model run transcribed an 11.053-second
+Windows-generated English recording into four timed captions. No paid transcription
+API or mock was used for this run. This is not a general accuracy benchmark and
+does not establish Polish transcription quality on arbitrary recordings.
+
+| Output | Dimensions | Codecs | Measured duration | Size | Captions |
+| --- | --- | --- | --- | --- | --- |
+| Portrait | 1080 × 1920 | H.264 / AAC | 11.066667 s | 394,455 bytes | 4 |
+| Landscape | 1920 × 1080 | H.264 / AAC | 11.066667 s | 378,185 bytes | 4 |
+
+Both files contain the selected narration and generated background tones.
+Browser media inspection reported `readyState=4`, correct dimensions/duration,
+and no media error for both formats. Landscape playback was started through the
+actual player control and observed with `paused=false` and increasing time.
+HTTP downloads matched the saved files by SHA-256, had attachment disposition,
+and supported a 1,024-byte range request with HTTP 206.
+
+Desktop and a 390-pixel mobile viewport were inspected. The mobile document had
+no horizontal overflow; the temporary viewport override was reset. A stale
+development cache initially served old CSS after a build was run alongside the
+development server. Stopping the server and removing only its verified `.next`
+cache corrected it. Build and dev processes should not share an active cache.
+
+Local evidence (ignored by Git): `.logs/verification.json`,
+`.logs/editor-preview.jpg`, `.logs/editor-media.jpg`, and the `Studio demo` project
+under `storage`. The first failed transcription remains in history as an honest
+record of the failure before the fix.
+
+## Verification limits
+
+- The browser tool stalled on the file chooser and on its download automation.
+  Neither browser file-selection completion nor the browser's saved download file
+  is claimed as verified. The real upload/download HTTP paths were verified, and
+  the imported files and export preview were used in the browser.
+- OpenAI and ElevenLabs keys are not configured. Adapter contract tests use mocks;
+  no live script-generation or ElevenLabs narration call has been verified.
+- YouTube client credentials and account consent are not configured. State/PKCE,
+  upload resumption, metadata, and failure handling have local contract coverage;
+  real OAuth connection, video upload, and thumbnail acceptance remain unverified.
+- GitHub currently reports read access but no push permission for the authenticated
+  account. Local commits are not evidence that the remote repository was updated.
+- Local source-media limits exclude exports and work logs. Monitor disk usage.
+  Source management currently supports create/read/edit, not project deletion.
+
+## Final verification run
+
+On 2026-11-23, the final backend suite passed all 29 tests; `pip check` reported no
+broken requirements; TypeScript passed; and the production build compiled `/`,
+`/setup`, and the standard generated routes. `git diff --check` passed. A scan of
+tracked/unignored text found no credential-shaped matches; ignored local secrets
+and media were not included in source staging.
+
+All project services were stopped, then a clean API, worker, and production
+frontend were started. Both pages returned HTTP 200 and the served stylesheet
+contained the current editor rules. The worker heartbeat was online, all five
+demo assets and both completed exports survived, and exports still served partial
+content. A second worker was rejected without claiming jobs. This check found and
+fixed a Windows lock-file read error: the startup code now inspects file-size
+metadata instead of trying to read a byte held by another worker. Evidence is
+saved locally in `.logs/clean-start.json`.
+
+The temporary verification servers are stopped at handoff. Use the three README
+start commands to run the app again. Live external-provider checks and GitHub
+push remain outstanding; the full goal is not marked complete.

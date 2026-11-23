@@ -1,132 +1,142 @@
 # AI Video Editor
 
-A learning project for creating short, narrated vertical videos with Python and
-Next.js. Repository: https://github.com/bustler-asia/video_editor
+A local studio for narrated videos: import footage, photos, and audio; arrange a
+sequence; write or generate a script; add narration, captions, and music; export
+1080p MP4 in **9:16 or 16:9**; and publish a reviewed export to your own YouTube
+channel. Built with Next.js, FastAPI, SQLite, FFmpeg, and a separate Python worker.
+No Docker or n8n is required.
 
-**Current implementation: Stage 1, local project foundation.** The frontend has
-a real backend connection check. The API provides `GET /health` and interactive
-documentation. Uploads, rendering, AI calls, and database tables are future work.
+Repository: [bustler-asia/video_editor](https://github.com/bustler-asia/video_editor).
+This checkout is still being verified. See the [requirements/evidence map](docs/REQUIREMENTS.md)
+for completion status; live AI and YouTube access require your own credentials.
 
 ## Start here
 
-Read [the Stage 1 learning guide](docs/STAGE_1.md) while running the app. The
-[MVP scope](docs/MVP_SCOPE.md) defines what we will build and its limits.
+- [Stage 1: understand the setup](docs/STAGE_1.md)
+- [Use the editor](docs/USER_GUIDE.md)
+- [Configure AI and YouTube](docs/INTEGRATIONS.md)
+- [Learning path for a junior developer](docs/LEARNING_PATH.md)
+- [Architecture and recovery](docs/ARCHITECTURE.md)
+- [Requirements and verification](docs/REQUIREMENTS.md)
 
-Tested setup: Windows x64, Python 3.14, Node.js 24, npm 11. Use a recent Git and
-VS Code. Dependencies are pinned by `backend/requirements.txt` and
-`frontend/package-lock.json`; `.venv` and `node_modules` are regenerated locally.
+Tested environment: Windows x64, Python 3.14, Node.js 24, npm 11. `backend/requirements.txt`
+records exact Python dependencies; `frontend/package-lock.json` records frontend
+dependencies. Media, databases, API keys, and OAuth tokens are never committed.
 
 ## Install on a fresh checkout
 
-Run these commands in PowerShell. Skip the clone step when already in this
-repository. Do not recreate an existing environment just to start the app.
+Run in PowerShell. If the project is already installed, skip this section and use
+the start commands. Do not overwrite existing environment files containing keys.
 
 ```powershell
 git clone https://github.com/bustler-asia/video_editor.git ai-video-editor
 cd ai-video-editor
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-Copy-Item backend\.env.example backend\.env
-Copy-Item frontend\.env.example frontend\.env.local
+if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
+if (-not (Test-Path frontend\.env.local)) { Copy-Item frontend\.env.example frontend\.env.local }
 cd frontend
 npm.cmd ci
 cd ..
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-FFmpeg.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Check-Setup.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Create-SampleClips.ps1
 ```
 
-The FFmpeg helper downloads the Windows essentials release linked from the
-[official download page](https://ffmpeg.org/download.html), checks its published
-SHA-256, and extracts it under `.tools/ffmpeg`. It changes no system PATH setting.
-The helper pins release 9.1 from the Gyan build's GitHub mirror and its published
-asset digest. See the setup record in `docs/SETUP_STATUS.md` for verification.
-
-No AI API keys are required for Stage 1. Backend `.env` is a template for later
-integrations and is not loaded by the current API. Never put secret keys in
-variables prefixed `NEXT_PUBLIC_`: those values are sent to the browser.
+FFmpeg is installed under `.tools/ffmpeg` from the vendor linked by the official
+FFmpeg download page. The helper pins version 9.1 and checks its SHA-256. It does
+not alter system PATH. `ExecutionPolicy Bypass` applies only to the launched
+PowerShell process, not the machine's persistent policy. Use `npm.cmd` if Windows
+blocks execution of `npm.ps1`.
 
 ## Run locally
 
-Open two PowerShell terminals in the project root.
-
-Terminal 1, backend:
+Open **three terminals** in the project root and run one command in each:
 
 ```powershell
+# Terminal 1 — HTTP API
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Backend.ps1
 ```
 
-Terminal 2, frontend:
+```powershell
+# Terminal 2 — media/AI job worker
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Worker.ps1
+```
 
 ```powershell
+# Terminal 3 — browser interface
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Frontend.ps1
 ```
 
-- App: http://127.0.0.1:3000
-- Health response: http://127.0.0.1:8000/health
-- Interactive API documentation: http://127.0.0.1:8000/docs
+Open [the editor](http://127.0.0.1:3000). The header should say **Worker ready**.
+The API's [health endpoint](http://127.0.0.1:8000/health) and
+[API reference](http://127.0.0.1:8000/docs) are separate pages. Press `Ctrl+C` in
+each terminal to stop. All servers bind to loopback; this is a single-user local
+application, not a public multi-user deployment.
 
-Click **Check connection** in the app. The expected result is **Backend
-connected**. Press `Ctrl+C` in each terminal to stop its server. Both bind to
-loopback, so this setup is intended for your own machine, not public hosting.
-`ExecutionPolicy Bypass` applies only to the launched PowerShell process and
-does not change the machine's execution policy.
+Backend `.env` is loaded by both the API and worker. Restart both when it changes.
+`NEXT_PUBLIC_API_BASE_URL` in `frontend/.env.local` is a public browser setting;
+never put secret keys in `NEXT_PUBLIC_*` variables.
 
-## Structure
+## First film without paid API calls
 
-```text
-backend/
-  app/main.py                 FastAPI application and health endpoint
-  requirements.txt            Exact Python dependencies
-  .env.example                Safe configuration template
-frontend/
-  src/app/page.tsx            Home page
-  src/app/layout.tsx          Shared page layout
-  src/components/             Interactive connection check
-  package.json                Scripts and frontend dependencies
-  package-lock.json           Resolved dependency versions
-scripts/                      Windows setup and start helpers
-docs/                         Scope and learning notes
-storage/                      Local media and later database files (ignored)
-.venv/                        Local Python environment (ignored)
-.tools/                       Downloaded media tools (ignored)
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Create-SampleClips.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Create-DemoNarration.ps1
 ```
 
-## Verify the foundation
+The second command uses an installed English Windows speech voice. Alternatively,
+import your own recording. Create a project, import the sample clips and narration,
+add clips to the sequence, and select the narration. Choose English for the synthetic
+sample and click **Transcribe narration**. The first transcription downloads a
+local speech model. Review captions, then **Render video** in **Export & publish**.
+The full walkthrough and limits are in [the user guide](docs/USER_GUIDE.md).
+
+## Verify changes
 
 From the project root:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Check-Setup.ps1
 .\.venv\Scripts\python.exe -m pip check
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Backend.ps1
 cd frontend
 npm.cmd run typecheck
 npm.cmd run build
 cd ..
 ```
 
-The setup check reports installed dependencies. The type check catches invalid
-TypeScript; the build checks that Next.js can compile the page. The browser's
-connection check verifies the actual frontend-to-backend request. These do not
-claim that future rendering or AI features are implemented.
+The backend suite uses temporary local storage. It includes actual FFmpeg renders
+in both aspect ratios, API validation and persistence, job races/recovery, AI
+adapter contracts, OAuth state/PKCE, and resumable uploads with simulated network
+failure. Provider contract tests use mocks and do not spend credits or upload to
+YouTube. Actual model transcription and browser checks are recorded separately.
+Stop the frontend dev server before a production build if it is using the same
+`.next` directory.
 
-## Troubleshooting
+## Project structure
 
-- **Backend unavailable:** start the backend and open `/health` directly. Check
-  that `frontend/.env.local` points to port 8000; restart Next.js after editing it.
-- **Port in use:** stop the existing instance you started. Do not kill an
-  unrelated process. Changing the frontend port also requires updating the
-  backend's permitted CORS origins in `backend/app/main.py`.
-- **`npm.ps1` blocked:** use `npm.cmd`, as the instructions do.
-- **No `ffmpeg` command in a normal terminal:** the project-local install is
-  intentional. Find it with `Get-ChildItem .tools\ffmpeg -Recurse -Filter ffmpeg.exe`.
-  Stage 2 will use that executable from the renderer.
-- **Legacy npm configuration warnings:** this machine has existing `polyfill`,
-  `vue`, and `webpack` npm settings. They did not prevent installation. This
-  project does not change your global npm configuration.
+```text
+backend/app/          API, schemas, SQLite, rendering, AI adapters, worker, YouTube
+backend/tests/        API, persistence, media, and provider contract tests
+frontend/src/         Typed API client, workspace, media/story/export components
+scripts/              Windows setup, startup, sample generation, test helpers
+docs/                 Requirements, setup, learning, usage, integration notes
+storage/              Local database, imported media, exports, models, private tokens
+.tools/               Project-local FFmpeg (ignored)
+.venv/                Python environment (ignored)
+```
 
-## Next milestone
+## Important operational limits
 
-Stage 2 will use the three synthetic clips under `storage/samples`, inspect them
-with ffprobe, and join them into one vertical MP4 from a Python command. Learn that
-flow before adding uploads, queues, AI providers, or YouTube publishing.
+- One local user and one worker. One active job per project; jobs run sequentially.
+- Source file limit 200 MB; source-media quota 2 GB per project. Exports and logs
+  consume additional disk space. Export duration 2–600 seconds, up to 40 clips.
+- CPU rendering/transcription may take longer than the video. Model download and
+  provider availability depend on the network; no completion-time guarantee.
+- API and UI are intended for loopback. Public hosting requires authentication,
+  authorization, resource isolation, upload hardening, and an operations design.
+- Generated content and transcription need review. Verify live provider/account
+  behavior before treating those integrations as ready for your workflow.
+
+Back up `storage` while all services are stopped. Treat its `private` directory as
+credentials. Recovery and safe retry behavior are documented in the architecture
+guide. Never copy a live SQLite database file alone while WAL writes are active.

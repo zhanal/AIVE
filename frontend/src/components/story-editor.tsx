@@ -1,0 +1,56 @@
+"use client";
+
+import { useState } from "react";
+import { Asset, Command, EditSettings, Project, SystemStatus, assetUrl } from "@/lib/api";
+
+export function StoryEditor({ project, assets, status, update, updateSettings, run, canRun }: {
+  project: Project; assets: Asset[]; status: SystemStatus | null;
+  update: (patch: Partial<Project>) => void; updateSettings: (patch: Partial<EditSettings>) => void;
+  run: (command: Command) => Promise<void>; canRun: boolean;
+}) {
+  const [voice, setVoice] = useState("");
+  const settings = project.settings;
+  const sources = assets.filter(asset => asset.metadata.has_audio);
+  const narration = assets.find(asset => asset.id === settings.narration_asset_id);
+  return <div className="stack">
+    <section className="panel">
+      <div className="section-heading"><div><p className="eyebrow">03 / YOUR STORY</p><h2>Find the words</h2></div><span className="pill">{project.script.trim().split(/\s+/).filter(Boolean).length} words</span></div>
+      <div className="form-grid"><label className="wide">What is your video about?<textarea rows={3} maxLength={2000} value={project.topic} onChange={e => update({ topic: e.target.value })} placeholder="A 30-second introduction to a neighborhood coffee shop…" /></label>
+        <label>Spoken language<select value={project.language} onChange={e => update({ language: e.target.value })}><option value="pl">Polish</option><option value="en">English</option><option value="de">German</option><option value="es">Spanish</option><option value="fr">French</option><option value="uk">Ukrainian</option></select></label>
+        <div className="field-action"><button className="button" disabled={!canRun || !status?.openai_configured || !project.topic.trim()} onClick={() => void run({ kind: "script" })}>Generate script</button><small>{status?.openai_configured ? "Uses your OpenAI account. Review the facts before recording." : "Add an OpenAI key in backend/.env to generate a script."}</small></div>
+        <label className="wide">Narration script<textarea rows={8} maxLength={12000} value={project.script} onChange={e => update({ script: e.target.value })} placeholder="Write your story here, or generate a first draft above." /></label>
+      </div>
+    </section>
+    <section className="panel">
+      <div className="section-heading"><div><p className="eyebrow">04 / VOICE & SOUND</p><h2>Give your story a voice</h2></div></div>
+      <div className="form-grid">
+        <label>ElevenLabs voice ID<input value={voice} onChange={e => setVoice(e.target.value)} placeholder={status?.default_voice_id || "Your ElevenLabs voice ID"} maxLength={100} autoComplete="off" /></label>
+        <div className="field-action"><button className="button" disabled={!canRun || !status?.elevenlabs_configured || !project.script.trim() || !(voice || status?.default_voice_id)} onClick={() => void run({ kind: "narration", ...(voice ? { voice_id: voice } : {}) })}>Generate narration</button><small>{status?.elevenlabs_configured ? "Uses ElevenLabs credits. An unchanged script and voice reuse the saved audio." : "Configure ElevenLabs or import your own recording."}</small></div>
+        <label>Narration source<select value={settings.narration_asset_id ?? ""} onChange={e => {
+          const asset = sources.find(item => item.id === e.target.value);
+          updateSettings({ narration_asset_id: asset?.id ?? null, captions: asset?.metadata.captions ?? [], captions_audio_id: asset?.id ?? null });
+        }}><option value="">No narration</option>{sources.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></label>
+        <label>Narration volume · {Math.round(settings.narration_volume * 100)}%<input type="range" min={0} max={2} step={0.05} value={settings.narration_volume} onChange={e => updateSettings({ narration_volume: Number(e.target.value) })} /></label>
+        {narration && <div className="wide"><audio className="full-audio" src={assetUrl(narration.id)} controls preload="metadata" aria-label="Narration preview" /></div>}
+        <label>Background music<select value={settings.music_asset_id ?? ""} onChange={e => updateSettings({ music_asset_id: e.target.value || null })}><option value="">No background music</option>{sources.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></label>
+        <label>Music volume · {Math.round(settings.music_volume * 100)}%<input type="range" min={0} max={1} step={0.01} value={settings.music_volume} onChange={e => updateSettings({ music_volume: Number(e.target.value) })} /><small>Music loops to fill the video and fades at the end.</small></label>
+      </div>
+      <p className="muted">Audio from the visual clips is muted. Select a recording above to use it as the narration or music track.</p>
+    </section>
+    <section className="panel">
+      <div className="section-heading"><div><p className="eyebrow">05 / EVERY WORD</p><h2>Captions</h2></div><label className="checkbox"><input type="checkbox" checked={settings.subtitles} onChange={e => updateSettings({ subtitles: e.target.checked })} />Include captions</label></div>
+      <p className="muted">Generate captions from your selected narration, then correct the words and timing. ElevenLabs narration includes timing automatically. The first local transcription downloads a speech model.</p>
+      <div className="button-row"><button className="button" disabled={!canRun || !settings.narration_asset_id} onClick={() => void run({ kind: "transcription", asset_id: settings.narration_asset_id! })}>Transcribe narration</button><button className="button quiet" disabled={!settings.narration_asset_id || settings.captions.length >= 2000} onClick={() => {
+        const start = settings.captions.at(-1)?.end ?? 0;
+        updateSettings({ captions_audio_id: settings.narration_asset_id, captions: [...settings.captions, { start, end: start + 2, text: "New caption" }] });
+      }}>Add caption</button><span className="muted">{settings.captions.length} captions</span></div>
+      <div className="caption-list">{settings.captions.map((caption, index) => <div className="caption" key={index}>
+        <label>Start (s)<input type="number" min={0} step={0.01} value={caption.start} onChange={e => updateSettings({ captions: settings.captions.map((item, i) => i === index ? { ...item, start: Number(e.target.value) } : item) })} /></label>
+        <label>End (s)<input type="number" min={0} step={0.01} value={caption.end} onChange={e => updateSettings({ captions: settings.captions.map((item, i) => i === index ? { ...item, end: Number(e.target.value) } : item) })} /></label>
+        <label className="caption-text">Caption {index + 1}<input value={caption.text} maxLength={300} onChange={e => updateSettings({ captions: settings.captions.map((item, i) => i === index ? { ...item, text: e.target.value } : item) })} /></label>
+        <button className="icon-button" aria-label={`Remove caption ${index + 1}`} onClick={() => updateSettings({ captions: settings.captions.filter((_, i) => i !== index) })}>×</button>
+      </div>)}</div>
+      {!settings.captions.length && <p className="empty small-empty">No captions yet. Select narration and transcribe it, or add captions manually.</p>}
+    </section>
+  </div>;
+}

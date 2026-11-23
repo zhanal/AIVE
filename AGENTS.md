@@ -1,8 +1,9 @@
 # Project working notes
 
 - This is a local, single-user AI Video Editor learning project.
-- Read README.md and docs/MVP_SCOPE.md before expanding features. Implement only
-  the stage the user requests, and explain the concepts behind the changes.
+- Read README.md and docs/REQUIREMENTS.md before expanding features. The active
+  user goal is the full editor; the earlier small MVP is an incremental
+  milestone. Explain the concepts behind the changes and keep evidence current.
 - Backend: Python/FastAPI. Frontend: Next.js/React/TypeScript/Tailwind. Read
   frontend/AGENTS.md before editing frontend code.
 - Use the project .venv for Python. Keep dependency records reproducible.

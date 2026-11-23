@@ -31,3 +31,9 @@ foreach ($clip in $sampleClips) {
     Write-Output ('Created ' + $clip.Name)
 }
 Write-Output 'Three synthetic clips, ten seconds each, under storage/samples.'
+$musicPath = Join-Path $sampleDirectory 'demo-music.wav'
+if (-not (Test-Path -LiteralPath $musicPath)) {
+    & $ffmpeg -hide_banner -loglevel error -nostdin -n -f lavfi -i 'sine=frequency=220:sample_rate=48000' -f lavfi -i 'sine=frequency=330:sample_rate=48000' -filter_complex 'amix=inputs=2:normalize=1,afade=t=in:d=0.5,afade=t=out:st=7:d=1' -t 8 $musicPath
+    if ($LASTEXITCODE -ne 0) { throw 'Could not generate demo audio.' }
+    Write-Output 'Created demo-music.wav (synthetic tones for mixing checks).'
+}

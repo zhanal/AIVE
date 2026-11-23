@@ -1,7 +1,9 @@
 # Stage 1: understand and run your foundation
 
 The aim is to understand a browser-to-API request and recreate your development
-environment. Uploading and editing video come later.
+environment. The full editor now includes later stages; this lesson deliberately
+uses the small connection-check page at `/setup` so you can learn the foundation
+first. See README.md for the complete app's three-service startup.
 
 ## 1. Open the correct folder
 
@@ -70,10 +72,10 @@ and path to a Python function. Open http://127.0.0.1:8000/health and expect:
 {"status":"ok","service":"ai-video-editor-api"}
 ```
 
-In `backend/app/main.py`, `@app.get('/health')` registers a GET endpoint. The
+In `backend/app/main.py`, `@application.get('/health')` registers a GET endpoint. The
 function returns a Python dictionary, which becomes a JSON response with HTTP
 status 200. This only proves that the API responds; it does not inspect any
-future AI provider, database, or renderer.
+AI provider, worker, or renderer.
 
 Open http://127.0.0.1:8000/docs, expand `GET /health`, choose **Try it out**, then
 **Execute**. Read the status code and response body.
@@ -86,7 +88,7 @@ Run from the project root in terminal 2:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Frontend.ps1
 ```
 
-Open http://127.0.0.1:3000 and press **Check connection**. Expect **Backend
+Open http://127.0.0.1:3000/setup and press **Check connection**. Expect **Backend
 connected**. The request travels like this:
 
 ```text
@@ -106,7 +108,7 @@ again. Find the `health` request and inspect its URL, status, and JSON response.
 ## 5. Read three small pieces of code
 
 1. `backend/app/main.py`: the API application and health function.
-2. `frontend/src/app/page.tsx`: the home page and its component structure.
+2. `frontend/src/app/setup/page.tsx`: the setup page and its component structure.
 3. `frontend/src/components/connection-check.tsx`: the button's event handler,
    HTTP request, and state changes.
 
@@ -126,11 +128,12 @@ ignored local configuration. No paid service or API key is needed now.
 
 `NEXT_PUBLIC_API_BASE_URL` is public because the browser needs the API address.
 Never put credentials in a `NEXT_PUBLIC_` variable. The backend API-key
-placeholders are for future integrations and are not read by Stage 1 code.
+settings are now read by the API and worker, but this health check makes no paid
+calls. Restart both backend processes after changing provider configuration.
 
 ## 7. Try three exercises
 
-1. Change the heading in `page.tsx`, save, and watch the browser update. Read
+1. Change the heading in `src/app/setup/page.tsx`, save, and watch the browser update. Read
    `git diff` to see precisely what changed. Restore your wording manually if
    you do not want to keep it.
 2. Stop only the backend with `Ctrl+C`, press **Check connection**, and explain
@@ -143,7 +146,7 @@ For a change you want to keep, practice a focused commit:
 ```powershell
 git switch -c codex/practice-heading
 git diff
-git add frontend/src/app/page.tsx
+git add frontend/src/app/setup/page.tsx
 git commit -m "Update the workspace heading"
 git status
 ```

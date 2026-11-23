@@ -8,7 +8,7 @@ if (-not (Test-Path -LiteralPath $projectPython)) {
 
 Push-Location (Join-Path $projectRoot 'backend')
 try {
-    & $projectPython -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+    & $projectPython -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log
     exit $LASTEXITCODE
 }
 finally {

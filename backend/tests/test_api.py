@@ -1,0 +1,114 @@
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.config import Settings
+from app.main import create_app
+from app.worker import process_one
+
+
+@pytest.fixture
+def editor(tmp_path):
+    settings = Settings(tmp_path, max_upload_bytes=4096)
+    application = create_app(settings)
+    with TestClient(application, base_url="http://127.0.0.1", headers={"X-Editor-Request": "1"}) as client:
+        yield client, application.state.database, settings
+
+
+def new_project(client, name="Test story"):
+    response = client.post("/api/projects", json={"name": name})
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_local_guards_and_health(editor):
+    client, _, _ = editor
+    assert client.get("/health").json()["status"] == "ok"
+    assert client.post("/api/projects", json={"name": "x"}, headers={"X-Editor-Request": ""}).status_code == 403
+    assert client.post("/api/projects", json={"name": "x"}, headers={"Origin": "https://untrusted.example"}).status_code == 403
+    assert client.get("/health", headers={"Host": "untrusted.example"}).status_code == 400
+    response = client.options("/api/projects", headers={"Origin": "http://127.0.0.1:3000", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-editor-request,content-type"})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:3000"
+
+
+def test_edit_stale_version_and_real_image_import(editor):
+    client, database, _ = editor
+    project = new_project(client)
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 64), "red").save(buffer, "PNG")
+    upload = client.post(f"/api/projects/{project['id']}/assets", files={"file": ("../../photo.png", buffer.getvalue(), "image/png")})
+    assert upload.status_code == 201, upload.text
+    asset = upload.json()
+    assert asset["name"] == "photo.png" and asset["kind"] == "image"
+    assert ".." not in asset["path"]
+    assert client.get(f"/api/assets/{asset['id']}/content").content == buffer.getvalue()
+    update = {key: project[key] for key in ("name", "topic", "script", "language", "version", "settings")}
+    update["settings"]["clips"] = [{"asset_id": asset["id"], "duration": 4}]
+    assert client.put(f"/api/projects/{project['id']}", json=update).status_code == 200
+    assert client.put(f"/api/projects/{project['id']}", json=update).status_code == 409
+    assert database.project(project["id"])["settings"]["clips"][0]["asset_id"] == asset["id"]
+
+
+def test_upload_failures_leave_no_asset(editor):
+    client, database, settings = editor
+    project = new_project(client)
+    for filename, body, expected in [("test.exe", b"fake", 415), ("empty.png", b"", 400), ("fake.png", b"not an image", 400), ("huge.png", b"x" * 5000, 413)]:
+        response = client.post(f"/api/projects/{project['id']}/assets", files={"file": (filename, body)})
+        assert response.status_code == expected, response.text
+    assert database.assets(project["id"]) == []
+    assert not list((settings.data_dir / "projects").glob("**/*.*"))
+
+
+def test_cross_project_asset_and_unfinished_export_rejected(editor):
+    client, database, _ = editor
+    project = new_project(client)
+    command = {key: project[key] for key in ("name", "topic", "script", "language", "version", "settings")}
+    command["settings"]["clips"] = [{"asset_id": "foreign", "duration": 3}]
+    assert client.put(f"/api/projects/{project['id']}", json=command).status_code == 400
+    job = client.post(f"/api/projects/{project['id']}/jobs", json={"kind": "render", "request_id": "render-test"}).json()
+    assert client.get(f"/api/jobs/{job['id']}/video").status_code == 409
+    assert client.post(f"/api/jobs/{job['id']}/cancel", json={}).status_code == 200
+    assert database.job(job["id"])["status"] == "cancelled"
+
+
+def test_worker_script_and_http_idempotency_after_project_changes(editor, monkeypatch):
+    client, database, settings = editor
+    project = new_project(client)
+    monkeypatch.setattr("app.worker.generate_script", lambda *_: {"title": "Generated", "narration": "A short story."})
+    command = {"kind": "script", "request_id": "script-unique"}
+    first = client.post(f"/api/projects/{project['id']}/jobs", json=command)
+    assert first.status_code == 202
+    assert process_one(database, settings)
+    assert database.project(project["id"])["script"] == "A short story."
+    second = client.post(f"/api/projects/{project['id']}/jobs", json=command)
+    assert second.status_code == 202 and second.json()["id"] == first.json()["id"]
+    assert len(database.jobs(project["id"])) == 1
+    conflict = client.post(f"/api/projects/{project['id']}/jobs", json={**command, "kind": "render"})
+    assert conflict.status_code == 409
+
+
+def test_worker_does_not_overwrite_concurrent_edit_and_preserves_failures(editor, monkeypatch):
+    client, database, settings = editor
+    project = new_project(client)
+    job = client.post(f"/api/projects/{project['id']}/jobs", json={"kind": "script", "request_id": "script-concurrent"}).json()
+    update = {key: project[key] for key in ("name", "topic", "script", "language", "version", "settings")}
+    update["script"] = "My own edit"
+    database.update_project(project["id"], update)
+    monkeypatch.setattr("app.worker.generate_script", lambda *_: {"title": "Generated", "narration": "New words"})
+    process_one(database, settings)
+    assert database.project(project["id"])["script"] == "My own edit"
+    assert database.job(job["id"])["result"]["applied_to_project"] is False
+    failed = client.post(f"/api/projects/{project['id']}/jobs", json={"kind": "render", "request_id": "empty-render"}).json()
+    process_one(database, settings)
+    assert database.job(failed["id"])["status"] == "failed"
+    assert database.job(failed["id"])["error"]
+
+
+def test_saved_project_survives_api_restart(editor):
+    client, _, settings = editor
+    project = new_project(client)
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as restarted:
+        assert restarted.get(f"/api/projects/{project['id']}").json()["project"]["name"] == "Test story"

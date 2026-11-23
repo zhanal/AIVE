@@ -67,4 +67,4 @@ else {
 if ($missingTools -gt 0) {
     throw "$missingTools setup check(s) failed. See README.md."
 }
-Write-Output 'Setup checks passed. This checks dependencies, not future rendering features.'
+Write-Output 'Setup checks passed. Run Test-Backend.ps1 and the browser workflow to verify behavior.'

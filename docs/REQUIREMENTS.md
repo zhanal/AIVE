@@ -1,0 +1,83 @@
+# Full editor requirements and verification map
+
+The goal supplied on 2026-11-22 expands the earlier small milestone to the full
+AI Video Editor. `MVP_SCOPE.md` describes the earlier incremental milestone;
+this document is the authoritative delivery scope for ongoing implementation.
+
+| ID | Required capability | Evidence required before completion |
+| --- | --- | --- |
+| R01 | Reproducible local setup and Git repository | Fresh-install instructions, dependency records, working start commands, repository commit |
+| R02 | Persistent project management and SQLite storage | Create/read/edit integration checks and restart persistence |
+| R03 | Video, image, and audio import | Real files validated, unsupported and oversized inputs rejected, browser import flow |
+| R04 | AI script generation with OpenAI | Provider contract tests, editable result, real configured-provider check |
+| R05 | ElevenLabs voice-over | Stored playable audio and valid timing data, provider failure handling, real configured-provider check |
+| R06 | Automatic trimming and joining | Real FFmpeg renders using mixed input dimensions and multiple clips/images |
+| R07 | Synchronization with narration | Output duration covers narration; insufficient footage explained; valid audio stream |
+| R08 | Automatic captions with faster-whisper | Actual local transcription, timestamp validation, subtitle rendering |
+| R09 | Background music and volume | Imported music mixed at selected level; narration audible; valid export |
+| R10 | Preview and MP4 export in 16:9 and 9:16 | Browser playback/download and ffprobe dimensions/codecs/duration for both |
+| R11 | YouTube OAuth 2.0 | State/PKCE handling, local token storage, real account connection |
+| R12 | Automatic YouTube upload | Approved export uploaded by background job with selected privacy and resumable progress |
+| R13 | Title, description, and thumbnail | Metadata persisted and sent correctly; upload thumbnail handling |
+| R14 | Processing status and recovery | Persistent jobs, separate worker, cancellation, failures, restart recovery, duplicate prevention |
+| R15 | Tests and documentation | Useful unit/integration/render checks, browser flow, user guide, learning notes, known limitations |
+| R16 | Launch finished local app | Verified clean start of frontend, API, and worker with a complete user workflow |
+
+## Fixed technology choices
+
+Next.js + React + Tailwind CSS, Python + FastAPI, SQLite, local media storage,
+FFmpeg, OpenAI API, ElevenLabs API, faster-whisper, and YouTube Data API v3.
+No Docker or n8n. The initial deployment is one user on one local machine.
+
+## Reliability rules
+
+- HTTP requests enqueue expensive work instead of waiting for a render.
+- Input files have generated storage names and bounded size/duration/dimensions.
+- Local file paths cannot escape storage; media tools do not fetch network URLs.
+- Jobs retain input snapshots. Later edits cannot silently change a queued job.
+- One worker owns an OS lock; startup recovers interrupted work explicitly.
+- Failures produce actionable messages and never report a nonexistent output.
+- Retry of a paid or publishing operation requires an explicit user action.
+- Cancellation is cooperative and terminates owned rendering processes.
+- In-progress/failed outputs are not exposed as completed videos.
+- Secrets and OAuth tokens remain in ignored backend/local storage files.
+- Publishing uses the selected account and privacy, with a clear user action.
+
+## Implementation sequence and learning
+
+1. Foundation (implemented): environments, Git, HTTP, React state, configuration.
+2. Local engine: ffprobe, FFmpeg, safe subprocesses, durations, codecs, captions.
+3. Persistence/imports: SQL transactions, migrations, validation, filesystem safety.
+4. Jobs: state machines, snapshots, cancellation, crash recovery, process locks.
+5. Workspace UI: forms, typed API calls, uploads, polling, accessible feedback.
+6. AI/transcription: provider boundaries, real versus mocked checks, cached artifacts.
+7. YouTube: OAuth, tokens, resumable upload, user consent and retry semantics.
+8. Reliability/release: failure tests, visual QA, reproducible launch, documentation.
+
+The original 25-task estimate totals 37–67.5 hours arithmetically. It is not a
+delivery promise and excludes substantial learning, troubleshooting, and
+external account setup. Implementation and verification determine completion.
+
+## Current evidence
+
+Stage 1 evidence is in `SETUP_STATUS.md`; initial source commit is `3a23d6d`.
+Current detailed evidence and limitations are in `VERIFICATION.md`.
+
+| Requirements | Current state |
+| --- | --- |
+| R01 | Local setup, dependency records, and checks verified; full-editor source saved as a local milestone; remote push awaits access. |
+| R02 | Project create/read/edit and restart persistence tested; browser project creation/editing exercised. |
+| R03 | Actual video/image/audio HTTP imports verified; browser file-picker automation stalled. |
+| R04–R05 | AI adapters, controls, and contract tests implemented; real provider credentials/calls still required. |
+| R06–R07 | Real mixed-media renders and narration-length synchronization verified in both formats. |
+| R08 | Actual local faster-whisper transcription produced four captions; both exports include them. |
+| R09 | Selected narration and background tones mixed in actual exports; perceptual music balance needs review with real content. |
+| R10 | Both formats probed and loaded in browser; actual playback observed; HTTP download integrity/range support verified; browser download automation stalled. |
+| R11–R13 | OAuth/upload/metadata/thumbnail implementation and contract tests; real account connection and approved publishing remain outstanding. |
+| R14 | Persistent states, atomic claims, idempotency, cancellation, stale edits, recovery, and resumable transfers tested. |
+| R15 | Guides and 29 passing backend checks, TypeScript/build verification, browser layout/playback evidence, and known limits recorded. |
+| R16 | API, worker, and production frontend passed a clean restart with persisted assets/exports and current CSS. Complete external-provider workflow remains pending. |
+
+The full goal remains incomplete while required live provider/account behavior is
+unverified. Mock provider tests alone do not prove OpenAI, ElevenLabs, or YouTube
+operation, and the local studio is not a public hosted product.
