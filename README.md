@@ -13,6 +13,7 @@ for completion status; live AI and YouTube access require your own credentials.
 ## Start here
 
 - [Reviewer guide: implementation and code walkthrough](docs/REVIEWER_GUIDE.md)
+- [Four-slide demo and incremental rendering](docs/INCREMENTAL_RENDERING.md)
 - [Stage 1: understand the setup](docs/STAGE_1.md)
 - [Use the editor](docs/USER_GUIDE.md)
 - [Configure AI and YouTube](docs/INTEGRATIONS.md)
@@ -81,6 +82,17 @@ never put secret keys in `NEXT_PUBLIC_*` variables.
 
 ## First film without paid API calls
 
+For the current four-slide demonstration, start the services above, then run:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\Create-SceneDemo.py --verify
+```
+
+Open **Four-slide incremental demo** in the sidebar. It contains three completed
+exports showing the initial render, complete reuse, and a change to only slide 3.
+The [demo guide](docs/INCREMENTAL_RENDERING.md) explains how to present it and the
+separate 200-scene planning checks. For the earlier narrated mixed-media example:
+
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Create-SampleClips.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Create-DemoNarration.ps1
@@ -113,7 +125,7 @@ adapter contracts, OAuth state/PKCE, and resumable uploads with simulated networ
 failure. Provider contract tests use mocks and do not spend credits or upload to
 YouTube. Actual model transcription and browser checks are recorded separately.
 Frontend tests check sequence ordering, stable clip identity, immutable updates,
-invalid moves, and repeated rearrangement at the 40-clip limit.
+invalid moves, and independent timeline planning for 200 scenes / 30 minutes.
 Stop the frontend dev server before a production build if it is using the same
 `.next` directory.
 
@@ -134,7 +146,11 @@ storage/              Local database, imported media, exports, models, private t
 
 - One local user and one worker. One active job per project; jobs run sequentially.
 - Source file limit 200 MB; source-media quota 2 GB per project. Exports and logs
-  consume additional disk space. Export duration 2–600 seconds, up to 40 clips.
+  consume additional disk space. Export duration 2–1800 seconds, up to 200 scenes.
+- New projects keep independent scene durations. Unchanged visuals and audio are
+  cached; final assembly copies compatible streams. The cache has an 8 GiB soft
+  budget, excluding exports/logs and peak working space. The first verified demo
+  has four slides; full 200-scene export performance remains to be benchmarked.
 - CPU rendering/transcription may take longer than the video. Model download and
   provider availability depend on the network; no completion-time guarantee.
 - API and UI are intended for loopback. Public hosting requires authentication,

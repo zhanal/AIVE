@@ -1,13 +1,17 @@
 export const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 export type Caption = { start: number; end: number; text: string };
-export type Clip = { id: string; asset_id: string; start: number; duration: number };
+export const MAX_SCENES = 200;
+export const MAX_FILM_SECONDS = 1800;
+export type Clip = { id: string; asset_id: string; start: number; duration: number;
+  effect: "none" | "zoom_in" | "zoom_out"; revision: number };
 export type Publishing = {
   title: string; description: string; privacy: "private" | "unlisted" | "public";
   thumbnail_asset_id: string | null; made_for_kids: boolean; synthetic_media: boolean;
 };
 export type EditSettings = {
   aspect_ratio: "9:16" | "16:9"; fit: "crop" | "contain"; target_duration: number;
+  timing_mode: "fit" | "scenes"; music_offset: number;
   clips: Clip[]; narration_asset_id: string | null; music_asset_id: string | null;
   narration_volume: number; music_volume: number; subtitles: boolean;
   captions: Caption[]; captions_audio_id: string | null; publishing: Publishing;
@@ -18,7 +22,7 @@ export type Project = {
 };
 export type Asset = {
   id: string; name: string; kind: "video" | "image" | "audio"; size: number;
-  metadata: { duration?: number; width?: number; height?: number; has_audio?: boolean; captions?: Caption[] };
+  metadata: { duration?: number; audio_duration?: number; width?: number; height?: number; has_audio?: boolean; captions?: Caption[] };
 };
 export type Command = {
   kind: "script" | "narration" | "transcription" | "render" | "publish";
@@ -30,7 +34,9 @@ export type Job = {
   created_at: number; payload: { command: Command; project: Project };
   result: { duration?: number; width?: number; height?: number; asset_id?: string;
     narration?: string; title?: string; captions?: Caption[]; applied_to_project?: boolean;
-    video_id?: string; url?: string; warning?: string; privacy?: string; cached?: boolean };
+    video_id?: string; url?: string; warning?: string; privacy?: string; cached?: boolean;
+    cache?: { visual_rendered: number; visual_reused: number; captions_rendered: number; captions_reused: number; audio_rendered: number; audio_reused: number };
+    cache_storage?: { bytes: number; budget_bytes: number; over_budget: boolean }; video_stream_copy?: boolean };
 };
 export type Detail = { project: Project; assets: Asset[]; jobs: Job[] };
 export type SystemStatus = {

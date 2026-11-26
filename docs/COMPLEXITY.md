@@ -1,10 +1,12 @@
 # Time and space complexity of the current editor
 
-Reviewed on 2026-11-23 against source commit `00ce1a9`, then updated for stable
-clip nodes, direct rearrangement, and the schema-v2 migration. This is a static
-analysis of the implementation, not a performance benchmark. It covers all
+Baseline reviewed on 2026-11-23 against source commit `00ce1a9`, then updated for
+stable nodes and schema-v2 migration. Updated 2026-11-26 for incremental rendering
+in the section below, which supersedes affected baseline rows. This is static
+analysis, not a performance benchmark. The original inventory covered
 **88 named Python application functions/methods**, **35 named frontend functions/callbacks**,
-the remaining inline callbacks by behavior, and all eight PowerShell scripts.
+inline callbacks by behavior, and eight PowerShell scripts. Those counts describe
+the baseline; the new cache/preview functions are listed separately below.
 Third-party implementation internals and test fixtures are outside this inventory.
 Their work is included as a separate term where the application calls them.
 
@@ -66,7 +68,7 @@ large snapshots cost more than ten small status records.
 
 | Operation | Current bound | Why it matters |
 | --- | --- | --- |
-| Plan a sequence | O(C²) time, O(C) RAM | Repeated full scans while correcting frame allocation; C is currently limited to 40. |
+| Plan a sequence | Independent: O(C); legacy Fit: O(C²) time; both O(C) RAM | New projects sum independent frame counts. Limit is 200 scenes. |
 | Render the media panel | Expected O(A + C) time, O(A + C) storage | Asset-ID Map replaces per-clip library scans; memoized until the assets array changes. |
 | Rearrange one clip node | O(C) time, O(C) extra references | Finds the occurrence by ID, copies the array, then removes/inserts references. No media copying. |
 | Load project history | O(N_J + J log J + S_J) time, O(J + S_J) materialized/sort storage | There is no general project/history index or pagination. |
@@ -75,7 +77,7 @@ large snapshots cost more than ten small status records.
 | Generate ElevenLabs audio | O(B + L²) conservative local bound, plus provider time; O(B + L) RAM | Full base64 response and decoded audio are retained; alignment whitespace can trigger repeated string scans. |
 | Transcribe locally | O(U) sample storage, plus model/captions | The entire float32 waveform is loaded into RAM. |
 | Upload to YouTube | Normally O(B) local byte work; fixed 8 MiB chunks | No whole-video RAM load, but every invocation hashes the entire video first. |
-| Render a film | External codec work dominates; disk O(V + B_out + X) | FFmpeg streams frames, but normalized clips and the joined video coexist on disk. |
+| Render a film | Encode affected layers; read/hash reused files; assemble all output bytes | Cached scenes, joined video, and final output can coexist on disk. See the update below. |
 
 For fixed codec settings, frame size and stream count, video processing commonly
 scales roughly with the number of decoded/encoded frames. `F × Q` is a useful
@@ -207,7 +209,7 @@ text-processing bounds, not estimates of provider/model compute.
 waveform. That waveform alone costs 16,000 × 4 = **64,000 bytes/second**:
 approximately **36.6 MiB for ten minutes**, before model weights, inference
 workspace and captions. The decoder's current 1,800-second ceiling permits up to
-about **109.9 MiB** of raw samples. The 600-second export limit is a different limit.
+about **109.9 MiB** of raw samples. The export limit is now also 1800 seconds.
 
 The `max_bytes` check in `synthesize` occurs after receiving/parsing/decoding the
 provider response. It does not establish a constant-RAM streaming bound on that
@@ -409,7 +411,7 @@ that reason. One edit is O(K), and K separate edits can total O(K²). Similarly,
 the several sequential filters/scans in `ExportEditor` remain O(A + J), not O(J²).
 
 The sequence is an ordered dynamic array, with one stable ID per occurrence of a
-source. It can grow or shrink within the retained 40-clip limit. An asset-ID Map
+source. It can grow or shrink within the 200-scene limit. An asset-ID Map
 serves lookup, while the array serves playback order. A Set does not provide the
 indexed move/insert operations needed here (JavaScript Sets do retain insertion
 order). Distinct nodes can reference the same asset without sharing trim values.
@@ -417,7 +419,7 @@ order). Distinct nodes can reference the same asset without sharing trim values.
 The move helper is deliberately O(C), not O(1). A doubly linked list can relink
 known nodes in O(1), but finding a position, rendering, and serializing all clips
 still require traversal; immutable state updates also require care. With at most
-40 nodes, the array is simple to inspect, persist as JSON, and pass to the renderer.
+200 nodes, the array is simple to inspect, persist as JSON, and pass to the renderer.
 It copies references, not video bytes. Stable IDs also keep component identity
 attached to the occurrence as its index changes. See React's
 [list-key guidance](https://react.dev/learn/rendering-lists) and
@@ -441,9 +443,9 @@ tool-directory traversal size, `Z` compressed archive bytes, `Y` expanded bytes.
 
 ## Current limits and growth priorities
 
-The code currently caps clips at 40, editable captions at 2,000 (300 characters
+The code currently caps scenes at 200, editable captions at 2,000 (300 characters
 each), script text at 12,000 characters, imports at 200 MiB/file and 2 GiB of source
-media/project, and exports at 600 seconds/30 fps/1080p. These are practical limits;
+media/project, and exports at 1800 seconds/30 fps/1080p. These are practical limits;
 they do not make all algorithms meaningfully O(1). Projects, completed jobs,
 exports and logs can continue accumulating. Provider-generated timing arrays and
 responses also do not inherit every editor-field limit before they are parsed.
@@ -456,8 +458,8 @@ For a future performance change, measure first, then consider:
    `assets(project_id, created_at)` / `projects(updated_at)`. Indexes remove scans
    or sorts but do not remove the O(returned bytes) cost of an unbounded response.
 3. Read only `cancel_requested` in worker polling instead of decoding full payloads.
-4. Replace repeated full-array frame corrections if clip limits grow. There is no
-   urgent evidence that the current 40-clip planner dominates render time.
+4. Independent planning now avoids repeated frame corrections. Profile the legacy
+   Fit planner before optimizing its O(C²) allocation path.
 5. Tail failure logs without reading the entire file; bound provider-response
    buffering if large or malformed upstream data becomes an observed problem.
 
@@ -466,3 +468,49 @@ stable node IDs. For a junior interview, start by explaining `sha256`, `plan_cli
 `moveClip`, `MediaEditor`, and `Database.jobs`: they demonstrate streaming memory,
 repeated scans, immutable updates, indexed lookup, and the difference between
 application code and a database execution plan.
+
+## Incremental rendering and preview update — 2026-11-26
+
+These bounds replace the old `render_video` orchestration description above.
+Let E be the number of cache artifacts, B_s unique source bytes read, B_c cached
+artifact bytes validated, B_o output bytes, and S_d serialized cache dependencies.
+Hash-map qualifications from the introduction still apply. No complexity claim
+here implies a full 200-scene performance benchmark.
+
+| New/changed function | Time | Additional space |
+| --- | --- | --- |
+| `plan_scenes` | O(C) | O(C) scene metadata |
+| `scene_captions` | O(K) per scene | O(K) cue dictionaries; text is referenced |
+| `cache_key` | Conservative O(S_d log(S_d + 1)), including sorted JSON keys | O(S_d) serialization |
+| `RenderCache.__init__` | Tool lookup + encoder-version process | Fixed profile/stats plus process output |
+| `RenderCache.source_hash` | First unique file O(B); repeated path expected O(1) | Fixed hash buffer + O(A) stored digests across an export |
+| `RenderCache.check_cancelled` | Delegated callback cost | Callback-dependent; current worker callback reads job state |
+| `RenderCache.artifact` | Dependency serialization + O(artifact bytes) checksum + probe; miss additionally build/validate/hash/write | O(S_d) + metadata/probe/builder workspace; artifact bytes on disk |
+| `RenderCache.validate` | Media probe + fixed stream checks | Probe output/process workspace |
+| `RenderCache.trim` | O(E log E) sorting plus filesystem operations | O(E) path/size metadata |
+| `build_visual`, `build_captions`, `build_audio` closures | Delegated image normalization and FFmpeg encoding of affected layers | Image/codec workspace; encoded artifact on disk |
+| `render_video` | Planning + O(CK) cue selection + per-scene cue sorting/text formatting + dependency keys + O(B_s + B_c + B_o) file work + miss encoding/probes + O(E log E) trim | Scene/cue/key metadata + sequential codec workspace; cache/intermediates/final files on disk |
+| `Database.project`, `Database.update_project` | JSON validation/defaults/serialization; revision comparison expected O(C) in addition to existing SQL/JSON work | O(S + C) |
+| `buildTimeline` and its `empty` helper | Expected O(A + C) independent; O(A + C²) Fit; empty result O(1) | O(A + C) |
+| `sceneAtFrame` | O(log C) binary search | O(1) |
+| `ScenePreview` and playback `tick` | Replan on changed settings/assets; each frame O(log C + K + active caption text), plus browser media/layout work | O(A + C) memoized metadata; active caption text and decoder buffers |
+| Preview `sync` | Fixed media-property operations plus browser seeking/playback | Browser decoder buffers; not all frames in JS RAM |
+| Expanded source/motion controls | O(A) options for at most one expanded row | O(A); whole media panel remains expected O(A + C) |
+
+Caption burn-in can encode affected scene derivatives even when base visuals are
+reused. Reordering without changed timings/content reuses base visuals; globally
+timed captions can still move to different scenes. Hash/probe validation means a
+warm cache is not a zero-I/O operation. Joining and writing the complete final MP4
+still costs at least O(B_o) byte work regardless of how few scenes changed.
+
+The 8 GiB cache limit is soft, excludes active dependencies, and is enforced after
+successful export. Peak rendering space, exports, receipts, and logs are additional.
+It is not a hard bound on all application disk usage.
+
+`Create-SceneDemo.py` is a fixed four-slide demonstration helper. `font` tries a
+fixed set of fonts; `make_slides` draws O(CQ) pixels and writes PNGs; `main` imports
+O(B_s) bytes and optionally waits for three render jobs. Nested `request` costs
+request/response bytes plus network time; `render` polls until completion or its
+deadline. PNG buffers, upload-library buffers, JSON records and actual render
+workspace are separate costs. This script's fixed fixture size is not evidence
+that the application scales in constant time.

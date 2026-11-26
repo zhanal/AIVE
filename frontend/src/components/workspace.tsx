@@ -5,6 +5,7 @@ import { Asset, Command, Detail, EditSettings, Job, Project, SystemStatus, activ
 import { MediaEditor } from "./media-editor";
 import { StoryEditor } from "./story-editor";
 import { ExportEditor } from "./export-editor";
+import { ScenePreview } from "./scene-preview";
 
 const defaultPublishing = { title: "", description: "", privacy: "private" as const, thumbnail_asset_id: null, made_for_kids: false, synthetic_media: false };
 function normalize(project: Project): Project { return { ...project, settings: { ...project.settings, publishing: project.settings.publishing ?? defaultPublishing } }; }
@@ -47,7 +48,8 @@ export function Workspace() {
         if (finished.error) setError(finished.error);
       }
       setDetail(result);
-      if (!dirtyRef.current && result.project.version >= (draftRef.current?.version ?? 0)) acceptDraft(result.project, false);
+      // Polling the same saved version must not interrupt draft playback.
+      if (!dirtyRef.current && result.project.version > (draftRef.current?.version ?? 0)) acceptDraft(result.project, false);
     }
   }, [acceptDraft]);
 
@@ -157,9 +159,10 @@ export function Workspace() {
           {stale && <div className="notice">The saved project changed while you were editing. Your unsaved draft has been kept. <button className="button small" onClick={() => { if (window.confirm("Discard your draft and load the latest saved version?")) acceptDraft(detail.project, false); }}>Reload saved version</button></div>}
           <nav className="editor-tabs" aria-label="Editing stages">{[["media", "01", "Media & sequence"], ["story", "02", "Story & sound"], ["export", "03", "Export & publish"]].map(([value, number, label]) => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "active" : ""} onClick={() => setTab(value)}><span>{number}</span>{label}</button>)}</nav>
           <fieldset className="editor-fields" disabled={busy}>
-            {tab === "media" && <MediaEditor key={draft.id} assets={detail.assets} settings={draft.settings} update={updateSettings} upload={upload} uploading={uploading} />}
+            {tab !== "export" && <ScenePreview key={`preview-${draft.id}`} assets={detail.assets} settings={draft.settings} />}
+            {tab === "media" && <MediaEditor key={`media-${draft.id}`} assets={detail.assets} settings={draft.settings} update={updateSettings} upload={upload} uploading={uploading} />}
             {tab === "story" && <StoryEditor project={draft} assets={detail.assets} status={status} update={update} updateSettings={updateSettings} run={run} canRun={canRun} />}
-            {tab === "export" && <ExportEditor key={draft.id} project={draft} assets={detail.assets} jobs={detail.jobs} status={status} update={updateSettings} run={run} cancel={cancel} canRun={canRun} applyResult={applyResult}
+            {tab === "export" && <ExportEditor key={`export-${draft.id}`} project={draft} assets={detail.assets} jobs={detail.jobs} status={status} update={updateSettings} run={run} cancel={cancel} canRun={canRun} applyResult={applyResult}
               connect={() => action(async () => { await save(); const result = await api<{ authorization_url: string }>("/api/youtube/connect", { method: "POST", body: "{}" }); window.location.assign(result.authorization_url); })}
               disconnect={() => action(async () => { await api("/api/youtube/disconnect", { method: "POST", body: "{}" }); await refresh(); })} />}
           </fieldset>

@@ -1,8 +1,8 @@
 # Reviewer guide: implementation and review path
 
 This guide explains how the AI Video Editor is implemented and where to inspect
-its behavior. It describes application source at commit `0980a90`, reviewed on
-2026-11-23. Setup instructions live in the [README](../README.md); detailed test
+its behavior. Updated 2026-11-26 for the four-slide incremental-rendering milestone,
+following the stable-node baseline `0980a90`. Setup instructions live in the [README](../README.md); detailed test
 results and their limitations live in [VERIFICATION.md](VERIFICATION.md).
 
 ## 1. Scope and delivery status
@@ -68,6 +68,7 @@ request that submits them can return HTTP 202.
 | --- | --- |
 | [workspace.tsx](../frontend/src/components/workspace.tsx) | Owns selected project, editable draft, dirty state, polling, save, and job submission. |
 | [media-editor.tsx](../frontend/src/components/media-editor.tsx), [sequence.ts](../frontend/src/lib/sequence.ts) | Library, trims, stable clip IDs, drag/keyboard/position controls, and immutable rearrangement. |
+| [scene-preview.tsx](../frontend/src/components/scene-preview.tsx), [timeline.ts](../frontend/src/lib/timeline.ts) | Source-based draft playback, independent/legacy planning, frame-based seeking, browser audio, and binary scene lookup. |
 | [story-editor.tsx](../frontend/src/components/story-editor.tsx) | Script, narration, transcription, captions, and volume controls. |
 | [export-editor.tsx](../frontend/src/components/export-editor.tsx) | Render history, preview, download, publishing metadata, and upload confirmation. |
 | [api.ts](../frontend/src/lib/api.ts) | TypeScript contracts, HTTP wrapper, error conversion, and media URLs. |
@@ -76,6 +77,7 @@ request that submits them can return HTTP 202.
 | [database.py](../backend/app/database.py) | SQL schema/migration, version checks, asset quota, queue transactions, and job state. |
 | [worker.py](../backend/app/worker.py) | Worker lock, heartbeat, job dispatch, result application, cancellation, and recovery. |
 | [render.py](../backend/app/render.py), [media.py](../backend/app/media.py) | Clip planning, media inspection, FFmpeg execution, output verification, and file hashing. |
+| [render_cache.py](../backend/app/render_cache.py) | Content keys, compatible encoding profile, checksum receipts, validated reuse, atomic artifact publication, and soft LRU budget. |
 | [providers.py](../backend/app/providers.py), [youtube.py](../backend/app/youtube.py) | AI/transcription adapters, OAuth, resumable upload, and upload receipts. |
 | [config.py](../backend/app/config.py) | Shared paths, limits, environment loading, executable discovery, and storage containment. |
 | [scripts](../scripts) | PowerShell installation, launch, sample generation, and backend test helpers. |
@@ -108,6 +110,7 @@ storage/
   projects/<project-id>/assets/     # imported and generated source media
   projects/<project-id>/exports/    # verified completed MP4 files
   work/<job-id>/                    # intermediate files, plans, subtitles, logs
+  cache/render/                    # visual/caption/audio artifacts and receipts
   models/                          # downloaded transcription models
   private/                         # OAuth tokens and upload receipts
   worker.lock                      # exclusive worker ownership
@@ -133,7 +136,7 @@ Both nodes use the same file but have independent trims. The array determines
 playback order. Moving `detail` to position 1 changes the order to
 `[detail, opening]` while retaining both IDs and their settings.
 
-The sequence can contain 0–40 nodes; rendering requires at least one. The UI
+The sequence can contain 0–200 nodes; rendering requires at least one. The UI
 supports adding/removing nodes, dragging a grip to another row, entering a
 position, adjacent arrows, and keyboard movement. React keys rows by clip ID,
 so an occurrence retains its identity when its position changes. Removal affects
@@ -151,6 +154,13 @@ startup transaction and increments versions for changed projects. Historical
 job snapshots remain unchanged. New input with duplicate occurrence IDs is
 rejected; repeated asset IDs are allowed. Migration behavior is covered by
 [test_database.py](../backend/tests/test_database.py).
+
+Each clip additionally stores `effect` and `revision`. The server derives revision
+changes from source/trim/duration/effect edits; a move preserves the revision.
+These fields, `timing_mode`, and `music_offset` have backward-compatible defaults
+without changing schema version 2. New projects use independent durations; older
+projects keep Fit mode. Cache identity is based on content and effective parameters,
+so a changed project version or a reordered scene does not force re-encoding.
 
 ## 7. A render request, end to end
 
@@ -203,19 +213,24 @@ The diagram shows the successful path. Review these controls alongside it:
 
 ## 8. Rendering and provider boundaries
 
-`render_video` operates on the job snapshot. It validates narration/music and
-uses narration's audio duration when selected; otherwise it uses target duration.
-Picture and audio stream durations are tracked separately. `plan_clips` distributes
-the required 30-fps frames across usable clip capacities, shortens clips to fit,
-and can extend photos. Insufficient video-only footage produces an error.
+`render_video` operates on the job snapshot. In independent mode, `plan_scenes`
+rounds each duration up to 30-fps frames and sums them in O(C); narration longer
+than the timeline is rejected. Fit mode retains `plan_clips`, using narration's
+audio duration when selected or the target otherwise. That planner distributes
+frames across capacities and can extend photos. Picture/audio lengths remain
+separate; insufficient video footage produces an error.
 
-The renderer validates caption timing/source, normalizes every visual segment to
-the selected dimensions, verifies encoded frame counts, concatenates segments,
-mixes narration/music, and burns enabled captions. Source clip audio is muted;
-audio must be selected separately. The final H.264/AAC MP4 is checked for video
+The renderer validates caption timing/source before encoding. It reuses verified
+visual artifacts or encodes only misses, then caches captioned derivatives and the
+audio mix independently. Source clip audio is muted; audio must be selected
+separately. Compatible scene outputs and mixed AAC audio are joined with stream
+copy. The final H.264/AAC MP4 is checked for video
 dimensions, frame count, and stream durations before it is moved to exports.
-Successful jobs remove reproducible media intermediates while retaining diagnostic
-plans, subtitles, and logs. Failed work can leave intermediates for diagnosis.
+Successful jobs remove the joined visual intermediate and normalized images,
+retaining reusable artifacts, diagnostic plans, subtitles, and logs. A soft 8 GiB
+LRU budget evicts cache artifacts unused by the current export. Failed work can
+leave intermediates for diagnosis. Full dependency/retention rules and the
+four-slide presentation are in [INCREMENTAL_RENDERING.md](INCREMENTAL_RENDERING.md).
 
 Provider-specific work is behind explicit job kinds:
 
@@ -277,18 +292,21 @@ spend credits or publish videos. Test files map to these review concerns:
 
 | Tests | Main evidence |
 | --- | --- |
-| [test_api.py](../backend/tests/test_api.py) | Request guards, real image import, stale saves, asset ownership, job submission, saved node order, and 40-clip validation. |
+| [test_api.py](../backend/tests/test_api.py) | Request guards, real image import, stale saves, asset ownership, job submission, saved node order, and 200-scene validation. |
 | [test_database.py](../backend/tests/test_database.py) | Persistence, migration, immutable saved snapshots, duplicate commands, concurrent claim, cancellation, and recovery. |
 | [test_render.py](../backend/tests/test_render.py) | Real FFmpeg exports in both formats, subtitles, stream-duration regressions, and running-process cancellation. |
+| [test_incremental.py](../backend/tests/test_incremental.py) | Four-slide real renders, layer invalidation, unchanged reuse, reorder, cancelled/corrupt cache, compressed picture hashes, and 200-scene planning. |
 | [test_worker.py](../backend/tests/test_worker.py) | Exclusive worker lock and release. |
 | [test_providers.py](../backend/tests/test_providers.py) | Simulated AI contracts, missing-key errors, timing validation, and transcription decoder boundary. |
 | [test_youtube.py](../backend/tests/test_youtube.py) | Simulated OAuth state/PKCE, resumable transfer, cancellation, and thumbnail-failure recovery. |
 | [sequence.test.mjs](../frontend/tests/sequence.test.mjs) | Stable occurrence identity, preserved trims, immutable moves, invalid positions, and 40-node permutations. |
+| [timeline.test.mjs](../frontend/tests/timeline.test.mjs) | 200 scenes / 1800 seconds, independent durations, binary lookup boundaries, legacy fitting, and invalid-input feedback. |
 
-Recorded baseline at `0980a90`: **36 backend tests and 4 frontend tests passed**;
-TypeScript and production build passed. Browser checks covered rearrangement,
-keyboard focus, save/reload persistence, and earlier playback/layout workflows.
-These are recorded results, not a claim that this documentation change reran them.
+The 2026-11-26 run passed **41 backend tests and 8 frontend tests**. TypeScript and
+the production build passed. The real HTTP/worker demo recorded 4 scenes encoded,
+then 4 reused, then 1 encoded / 3 reused. Browser draft playback, seeking, source
+replacement and MP4 playback were exercised. Earlier rearrangement/layout checks
+remain historical evidence; see the dated entries in `VERIFICATION.md`.
 
 A short manual review needs no paid AI credentials:
 
@@ -310,10 +328,11 @@ Live AI, OAuth, and publishing need a separate configured-account review.
 
 ## 11. Constraints and extension points
 
-Current limits include 40 clips, 2,000 caption cues, 12,000 script characters,
+Current limits include 200 scenes, 2,000 caption cues, 12,000 script characters,
 200 MiB per source file, 2 GiB of source media per project, and exports up to
-600 seconds. Completed exports and logs consume additional, uncapped disk space.
+1800 seconds. Completed exports and logs consume additional, uncapped disk space.
 Project deletion and a graphical timeline editor are not implemented.
+Per-scene AI narration and cross-scene transitions are also follow-up work.
 
 Secrets live in ignored backend configuration/private storage, not browser
 variables. The application does not encrypt those files. File paths are resolved
@@ -323,9 +342,10 @@ would need authentication, ownership, stronger media isolation, and operational
 controls beyond this local design.
 
 For extension review, inspect the actual bottleneck first: project/history polling
-returns full lists and snapshots, clip planning has an O(C²) bound, and rendering
-creates disk intermediates. Pagination/lightweight status responses and bounded
-retention are natural next steps before increasing scale. A new job type spans
+returns full lists and snapshots, legacy Fit planning retains an O(C²) bound, and
+rendering uses disk intermediates and checksum reads. Independent planning is O(C).
+The 200-scene planner check is not a 30-minute encoding benchmark. Pagination,
+lightweight status responses and broader retention are natural next steps. A new job type spans
 the schema, frontend command/control, worker dispatch, implementation adapter,
 and tests. Backup/restore and migration guidance are in
 [ARCHITECTURE.md](ARCHITECTURE.md).

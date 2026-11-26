@@ -5,6 +5,9 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+MAX_SCENES = 200
+MAX_FILM_SECONDS = 1800
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
@@ -16,6 +19,8 @@ class Clip(StrictModel):
     asset_id: str = Field(min_length=1, max_length=80)
     start: float = Field(default=0, ge=0, le=1800)
     duration: float = Field(default=5, ge=0.25, le=600)
+    effect: Literal["none", "zoom_in", "zoom_out"] = "none"
+    revision: int = Field(default=1, ge=1)
 
 
 class Caption(StrictModel):
@@ -42,12 +47,14 @@ class PublishingSettings(StrictModel):
 class EditSettings(StrictModel):
     aspect_ratio: Literal["9:16", "16:9"] = "9:16"
     fit: Literal["crop", "contain"] = "contain"
-    target_duration: float = Field(default=30, ge=2, le=600)
-    clips: list[Clip] = Field(default_factory=list, max_length=40)
+    target_duration: float = Field(default=30, ge=2, le=MAX_FILM_SECONDS)
+    timing_mode: Literal["fit", "scenes"] = "fit"
+    clips: list[Clip] = Field(default_factory=list, max_length=MAX_SCENES)
     narration_asset_id: str | None = None
     music_asset_id: str | None = None
     narration_volume: float = Field(default=1, ge=0, le=2)
     music_volume: float = Field(default=0.12, ge=0, le=1)
+    music_offset: float = Field(default=0, ge=0, le=MAX_FILM_SECONDS)
     subtitles: bool = True
     captions: list[Caption] = Field(default_factory=list, max_length=2000)
     captions_audio_id: str | None = None

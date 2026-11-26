@@ -16,7 +16,8 @@ class Settings:
     max_upload_bytes: int = 200 * 1024 * 1024
     max_project_bytes: int = 2 * 1024 * 1024 * 1024
     max_media_seconds: int = 1800
-    max_render_seconds: int = 600
+    max_render_seconds: int = 1800
+    max_cache_bytes: int = 8 * 1024 * 1024 * 1024
     render_timeout_seconds: int = 1800
     api_origin: str = "http://127.0.0.1:8000"
     frontend_origin: str = "http://127.0.0.1:3000"

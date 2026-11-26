@@ -71,8 +71,26 @@ def test_legacy_clips_receive_persistent_ids_without_changing_job_snapshots(tmp_
     ids = [clip["id"] for clip in saved["settings"]["clips"]]
     assert len(set(ids)) == 2
     assert saved["version"] == project["version"] + 1
-    assert [{key: value for key, value in clip.items() if key != "id"} for clip in saved["settings"]["clips"]] == legacy["clips"]
+    assert [{key: clip[key] for key in ("asset_id", "start", "duration")} for clip in saved["settings"]["clips"]] == legacy["clips"]
     assert upgraded.job(job["id"])["payload"] == snapshot
     assert Database(database.path).project(project["id"]) == saved
     with upgraded.connect() as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_scene_revision_changes_only_for_edited_scene(tmp_path):
+    database = Database(tmp_path / "editor.sqlite3")
+    project = database.create_project("Scenes")
+    command = {key: project[key] for key in ("name", "topic", "script", "language", "settings", "version")}
+    command["settings"]["clips"] = [{"id": "one", "asset_id": "photo", "duration": 3},
+                                     {"id": "two", "asset_id": "photo", "duration": 4}]
+    saved = database.update_project(project["id"], command)
+    command.update(version=saved["version"], settings=saved["settings"])
+    command["settings"]["clips"].reverse()
+    reordered = database.update_project(project["id"], command)
+    assert [clip["revision"] for clip in reordered["settings"]["clips"]] == [1, 1]
+    command.update(version=reordered["version"], settings=reordered["settings"])
+    command["settings"]["clips"][0]["effect"] = "zoom_in"
+    command["settings"]["clips"][1]["revision"] = 999  # Client cannot invent a revision.
+    edited = database.update_project(project["id"], command)
+    assert [clip["revision"] for clip in edited["settings"]["clips"]] == [2, 1]

@@ -96,7 +96,11 @@ class Database:
 
     def project(self, project_id: str):
         with self.connect() as connection:
-            return self.decode(connection.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone())
+            project = self.decode(connection.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone())
+            if project:
+                # Additive defaults keep older projects readable without rewriting job snapshots.
+                project["settings"] = EditSettings.model_validate(project["settings"]).model_dump()
+            return project
 
     def projects(self):
         with self.connect() as connection:
@@ -106,12 +110,23 @@ class Database:
         project_id, now = uuid.uuid4().hex, time.time()
         with self.connect() as connection:
             connection.execute("INSERT INTO projects(id,name,settings,created_at,updated_at) VALUES(?,?,?,?,?)",
-                               (project_id, name, EditSettings().model_dump_json(), now, now))
+                               (project_id, name, EditSettings(timing_mode="scenes").model_dump_json(), now, now))
         return self.project(project_id)
 
     def update_project(self, project_id: str, command: dict):
-        settings = EditSettings.model_validate(command["settings"]).model_dump_json()
+        edit = EditSettings.model_validate(command["settings"])
         with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT settings,version FROM projects WHERE id=?", (project_id,)).fetchone()
+            if not row or row["version"] != command["version"]:
+                raise ConflictError("This project changed in another operation. Reload before saving.")
+            previous = {clip["id"]: clip for clip in json.loads(row["settings"]).get("clips", [])}
+            for clip in edit.clips:
+                old = previous.get(clip.id)
+                changed = old and any(old.get(key, "none" if key == "effect" else None) != getattr(clip, key)
+                                      for key in ("asset_id", "start", "duration", "effect"))
+                clip.revision = old.get("revision", 1) + int(bool(changed)) if old else 1
+            settings = edit.model_dump_json()
             changed = connection.execute(
                 "UPDATE projects SET name=?,topic=?,script=?,language=?,settings=?,version=version+1,updated_at=? WHERE id=? AND version=?",
                 (command["name"], command["topic"], command["script"], command["language"],

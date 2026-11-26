@@ -34,6 +34,7 @@ export function StoryEditor({ project, assets, status, update, updateSettings, r
         {narration && <div className="wide"><audio className="full-audio" src={assetUrl(narration.id)} controls preload="metadata" aria-label="Narration preview" /></div>}
         <label>Background music<select value={settings.music_asset_id ?? ""} onChange={e => updateSettings({ music_asset_id: e.target.value || null })}><option value="">No background music</option>{sources.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></label>
         <label>Music volume · {Math.round(settings.music_volume * 100)}%<input type="range" min={0} max={1} step={0.01} value={settings.music_volume} onChange={e => updateSettings({ music_volume: Number(e.target.value) })} /><small>Music loops to fill the video and fades at the end.</small></label>
+        <label>Music starts at (seconds)<input type="number" min={0} max={1800} step={0.1} value={settings.music_offset ?? 0} onChange={event => updateSettings({ music_offset: Number(event.target.value) })} /><small>Moving the music keeps the visual scenes reusable.</small></label>
       </div>
       <p className="muted">Audio from the visual clips is muted. Select a recording above to use it as the narration or music track.</p>
     </section>

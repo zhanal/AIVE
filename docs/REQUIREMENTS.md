@@ -4,6 +4,12 @@ The goal supplied on 2026-11-22 expands the earlier small milestone to the full
 AI Video Editor. `MVP_SCOPE.md` describes the earlier incremental milestone;
 this document is the authoritative delivery scope for ongoing implementation.
 
+On 2026-11-26 the immediate milestone became a **3–4 imported-slide demo** of
+incremental rendering and live draft preview. Large inputs remain a design target:
+200 scenes / 30 minutes are accepted by the model and tested by the planners.
+See [INCREMENTAL_RENDERING.md](INCREMENTAL_RENDERING.md) for acceptance evidence
+and the distinction between this demo and a future long-film benchmark.
+
 | ID | Required capability | Evidence required before completion |
 | --- | --- | --- |
 | R01 | Reproducible local setup and Git repository | Fresh-install instructions, dependency records, working start commands, repository commit |
@@ -22,6 +28,8 @@ this document is the authoritative delivery scope for ongoing implementation.
 | R14 | Processing status and recovery | Persistent jobs, separate worker, cancellation, failures, restart recovery, duplicate prevention |
 | R15 | Tests and documentation | Useful unit/integration/render checks, browser flow, user guide, learning notes, known limitations |
 | R16 | Launch finished local app | Verified clean start of frontend, API, and worker with a complete user workflow |
+| R17 | Incremental visual, caption, and audio rendering | Four-slide real export; unchanged reuse; one-scene invalidation; compatible stream-copy assembly; corrupt/partial cache handling |
+| R18 | Immediate scene preview and scale preparation | Draft preview without a render job; independent durations; 200-scene / 30-minute planning; separate future long-film benchmark |
 
 ## Fixed technology choices
 
@@ -69,14 +77,16 @@ Current detailed evidence and limitations are in `VERIFICATION.md`.
 | R02 | Project create/read/edit and restart persistence tested; browser project creation/editing exercised. |
 | R03 | Actual video/image/audio HTTP imports verified; embedded browser file-picker automation stalled and desktop fallback was stopped by the UI tool's URL verification policy. |
 | R04–R05 | AI adapters, controls, and contract tests implemented; real provider credentials/calls still required. |
-| R06–R07 | Real mixed-media renders and narration-length synchronization verified in both formats. Unequal picture/audio lengths and missing decoded frames have regression coverage. Stable clip nodes support add/remove and direct rearrangement within the 40-clip limit; saved order and queued snapshot isolation are tested. |
+| R06–R07 | Real mixed-media renders verified in both formats. Stream-length regressions, stable nodes, saved order, and queued snapshot isolation are tested. Limit expanded to 200 scenes; new projects use independent durations and older projects retain proportional fitting. |
 | R08 | Actual local faster-whisper transcription produced four captions; both exports include them. |
 | R09 | Selected narration and background tones mixed in actual exports; perceptual music balance needs review with real content. |
 | R10 | Both formats probed and loaded in browser; actual playback observed; HTTP download integrity/range support verified; browser download automation stalled. |
 | R11–R13 | OAuth/upload/metadata/thumbnail implementation and contract tests; real account connection and approved publishing remain outstanding. |
 | R14 | Persistent states, atomic claims, idempotency, cancellation, stale edits, recovery, and resumable transfers tested. |
-| R15 | Guides, 36 passing backend checks, 4 passing frontend sequence checks, TypeScript/build verification, browser layout/playback/rearrangement evidence, and known limits recorded. |
+| R15 | Guides, 41 passing backend checks, 8 passing frontend checks, TypeScript/build verification, browser evidence, and known limits recorded. |
 | R16 | API, worker, and production frontend passed a clean restart with persisted assets/exports and current CSS. Complete external-provider workflow remains pending. |
+| R17 | Actual four-slide exports recorded 4 encoded, then 4 reused, then 1 encoded / 3 reused. Tests cover layer invalidation, corruption, cancellation, reorder, and compressed picture preservation. |
+| R18 | Source-based draft preview and linear independent planning implemented. Planning validates 200 scenes / 1800 seconds; full long-film export benchmarking and per-scene AI narration are follow-ups. |
 
 The full goal remains incomplete while required live provider/account behavior is
 unverified. Mock provider tests alone do not prove OpenAI, ElevenLabs, or YouTube

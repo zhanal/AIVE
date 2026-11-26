@@ -27,6 +27,8 @@ export function ExportEditor({ project, assets, jobs, status, update, run, cance
         <label>Completed export<select value={selected.id} onChange={e => { setExportId(e.target.value); setConfirmPublish(false); }}>{exports.map(job => <option value={job.id} key={job.id}>{new Date(job.created_at * 1000).toLocaleString()} · {job.result.width} × {job.result.height} · {formatTime(job.result.duration)}</option>)}</select></label>
         <div className="export-preview"><video key={selected.id} src={videoUrl(selected.id)} controls preload="metadata" aria-label="Export preview" /></div>
         <div className="button-row"><a className="button primary" href={`${videoUrl(selected.id)}?download=true`}>Download MP4</a><span className="muted">Saved project version {selected.payload.project.version} · {formatTime(selected.result.duration)}</span></div>
+        {selected.result.cache && <p className="notice" role="status">Scenes: {selected.result.cache.visual_reused} reused, {selected.result.cache.visual_rendered} rendered. Caption layers: {selected.result.cache.captions_rendered} rendered. Audio: {selected.result.cache.audio_reused ? "reused" : "mixed"}. Final video assembled without re-encoding.</p>}
+        {selected.result.cache_storage?.over_budget && <p className="notice">This export's cached scenes exceed the 8 GiB reuse budget. They were retained for editing; free disk space before continuing.</p>}
       </> : <div className="empty export-empty"><span aria-hidden="true">▷</span><h3>Your next story goes here</h3><p>Add your media, build a sequence, and render your first video.</p></div>}
     </section>
     <section className="panel">

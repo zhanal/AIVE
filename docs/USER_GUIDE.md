@@ -15,7 +15,7 @@ extensions are shown in the import area. Files are copied into project storage;
 their original locations are not modified. Invalid media is rejected rather than
 accepted solely because its extension looks correct.
 
-Click **Add to sequence** on a video or photo. The sequence can contain 0–40 clips;
+Click **Add to sequence** on a video or photo. The sequence can contain 0–200 scenes;
 the same source can appear several times with independent trims. Each occurrence
 keeps its identity and settings when moved. To rearrange it:
 
@@ -26,15 +26,29 @@ keeps its identity and settings when moved. To rearrange it:
   (first position), or **End** (last position).
 
 Use × to remove a clip without deleting its source. Click **Save project** to
-persist the new order. A video's **Start**
-is the trim-in time. **Duration** is its usable capacity, capped by the remaining
-video length. Photos can be extended to cover the narration. Export length is
-distributed across the sequence; unused clip tails are trimmed.
+persist the new order. A video's **Start** is the trim-in time. **Edit scene** lets
+you replace its source or choose Still / Slow zoom in / Slow zoom out for a photo.
+Replacing a source resets its trim start and motion; review its duration.
+
+New projects use **Independent scene durations**: each Duration determines that
+scene's length and the film is their sum. A duration rounds up to a 30-fps frame.
+Changing one scene does not stretch the others. Narration longer than the film
+requires extending scenes; shorter narration is padded with silence.
+
+Older projects retain **Fit all scenes to narration / target**. In that mode,
+Duration is usable capacity; lengths are distributed proportionally and photos
+can be extended. A change can therefore affect several scene lengths.
 
 Choose **9:16** or **16:9**, and either a centered crop or fitting with black bars.
-Without narration, choose a target duration between 2 and 600 seconds. With
-narration, its measured duration controls the export. If footage is too short,
+The film must total 2–1800 seconds. In Fit mode without narration, choose the
+target duration; with narration, its measured duration controls the export.
+If footage is too short,
 add a photo or more footage, increase selected clip durations, or shorten narration.
+
+Use **Play draft** and **Preview position** above the editor for an immediate
+source-based preview. Changing a setting pauses playback for review. This preview
+does not create an export job; exact subtitles and final audio balance should be
+checked in the rendered MP4.
 
 ## 3. Script, voice, and music
 
@@ -45,7 +59,8 @@ recording using the audio player.
 
 Choose background music and adjust its volume. A starting music level of 12% is a
 convenience, not an audio-quality guarantee; listen to your export. Music loops and
-fades at the end. The source audio of visual clips is muted. You can select a video's
+fades at the end. **Music start (seconds)** delays its start on the timeline.
+The source audio of visual clips is muted. You can select a video's
 audio explicitly as narration or music.
 
 Changing script text does not change a previously generated recording. Generate
@@ -74,6 +89,12 @@ When the render completes, play the preview and inspect the full video. Use
 **Download MP4** to save a copy. Earlier completed exports stay in the selector;
 changing the output format requires another render. Exports use 1080p H.264 video
 at 30 fps and AAC audio in an MP4 container.
+
+The selected export reports scenes reused/rendered, caption layers rendered, and
+audio reuse. Unchanged content is cached. Editing one photo normally rebuilds one
+scene, then assembles the complete MP4 without re-encoding its other scenes.
+Caption timing and duration changes may affect additional layers. See the
+[four-slide demo](INCREMENTAL_RENDERING.md) for a reproducible example and limits.
 
 ## 6. Publish deliberately
 

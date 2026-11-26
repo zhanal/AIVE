@@ -137,7 +137,7 @@ def test_clip_nodes_reorder_and_persist_without_changing_queued_render(editor):
         assert restarted.get(f"/api/projects/{project['id']}").json()["project"]["settings"]["clips"] == response.json()["settings"]["clips"]
 
 
-def test_sequence_allows_repeated_assets_but_rejects_duplicate_node_ids_and_over_40(editor):
+def test_sequence_allows_repeated_assets_but_rejects_duplicate_node_ids_and_over_200(editor):
     client, _, _ = editor
     project = new_project(client)
     buffer = io.BytesIO()
@@ -146,14 +146,14 @@ def test_sequence_allows_repeated_assets_but_rejects_duplicate_node_ids_and_over
                         files={"file": ("card.png", buffer.getvalue(), "image/png")}).json()
     update = {key: project[key] for key in ("name", "topic", "script", "language", "version", "settings")}
     # Existing API clients can omit occurrence IDs; each receives a new distinct ID.
-    update["settings"]["clips"] = [{"asset_id": asset["id"], "duration": 1} for _ in range(40)]
+    update["settings"]["clips"] = [{"asset_id": asset["id"], "duration": 1} for _ in range(200)]
     response = client.put(f"/api/projects/{project['id']}", json=update)
     assert response.status_code == 200, response.text
     saved = response.json()
-    assert len({clip["id"] for clip in saved["settings"]["clips"]}) == 40
+    assert len({clip["id"] for clip in saved["settings"]["clips"]}) == 200
     update["version"] = saved["version"]
     update["settings"]["clips"] = saved["settings"]["clips"]
     update["settings"]["clips"][1]["id"] = update["settings"]["clips"][0]["id"]
     assert client.put(f"/api/projects/{project['id']}", json=update).status_code == 422
-    update["settings"]["clips"] = [{"asset_id": asset["id"], "duration": 1} for _ in range(41)]
+    update["settings"]["clips"] = [{"asset_id": asset["id"], "duration": 1} for _ in range(201)]
     assert client.put(f"/api/projects/{project['id']}", json=update).status_code == 422

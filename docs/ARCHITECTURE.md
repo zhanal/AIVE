@@ -34,8 +34,8 @@ project, and one locked worker processes the queue sequentially.
 
 ## Clip identity and order
 
-`settings.clips` is an ordered, variable-length array capped at 40 occurrences.
-Each clip stores `{id, asset_id, start, duration}`. `id` identifies this occurrence;
+`settings.clips` is an ordered, variable-length array capped at 200 occurrences.
+Each clip stores `{id, asset_id, start, duration, effect, revision}`. `id` identifies this occurrence;
 `asset_id` identifies the source file, which may be reused. React uses the clip ID
 as its row key, and edits/moves/removals select by ID. A move copies the array of
 references and changes order; it preserves clip objects and never copies media.
@@ -54,6 +54,20 @@ Validation assigns IDs for legacy API inputs that omit them and rejects duplicat
 occurrence IDs. Back up storage before upgrading; rollback requires the matching
 source revision and pre-upgrade database.
 
+The incremental-render fields are additive JSON defaults; schema version stays 2.
+Existing settings read as `timing_mode="fit"`, motion `none`, revision 1, and music
+offset 0. New projects explicitly select `"scenes"`. Saves derive scene revisions
+from changed visual fields within the version-checked transaction. Client revision
+numbers are not trusted. Historical job snapshots remain untouched.
+
+Independent scene planning sums frame-aligned durations in O(C). The worker builds
+content-addressed visual scenes, optional captioned derivatives, and a separate
+audio mix; the final join/mux uses stream copy. Cache keys include actual source
+hashes and effective encoding dependencies. Draft preview reads originals, and
+unchanged polling responses do not replace the draft object or pause playback.
+Dependency rules, cache retention, and measured evidence are in
+[INCREMENTAL_RENDERING.md](INCREMENTAL_RENDERING.md).
+
 ## Job state machine
 
 ```mermaid
@@ -70,9 +84,11 @@ stateDiagram-v2
 The OS file lock prevents a second worker from resetting jobs owned by a live
 worker. A heartbeat tells the UI whether it is online. FFmpeg runs without a shell,
 with argument arrays, a timeout, and cooperative cancellation. Only the subprocess
-created by this operation is terminated. Rendering normalizes clips, concatenates
-them, mixes audio and captions, probes the final file, then moves it into exports.
-Generated temporary media is removed on success; diagnostic logs and plans remain.
+created by this operation is terminated. Rendering reuses valid cached scenes or
+encodes missing ones, prepares captions/audio independently, joins compatible
+streams, probes the final file, then moves it into exports. The joined visual
+intermediate and normalized source images are removed on success; cached scenes,
+diagnostic logs and plans remain, subject to the cache's soft LRU budget.
 Failed work directories may contain intermediate files for diagnosis.
 
 ## External side effects

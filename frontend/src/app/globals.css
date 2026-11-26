@@ -113,7 +113,7 @@ input.project-title { font-size: 30px !important; font-weight: 600 !important; l
 .asset-info strong { width: 100%; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-info > span { width: 100%; font-size: 10px; color: #768371; text-transform: capitalize; }
 .sequence { list-style: none; margin: 22px 0; padding: 0; display: grid; gap: 10px; }
-.clip { display: flex; align-items: center; gap: 14px; padding: 15px; background: #f7f9f3; border: 1px solid #e2e8db; border-radius: 9px; }
+.clip { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 15px; background: #f7f9f3; border: 1px solid #e2e8db; border-radius: 9px; }
 .clip-number { font-size: 11px; color: #87967b; }
 .clip-name { flex: 1; min-width: 75px; }
 .clip-name strong { display: block; font-size: 13px; word-break: break-word; }
@@ -128,6 +128,14 @@ input.project-title { font-size: 30px !important; font-weight: 600 !important; l
 .drag-handle:active { cursor: grabbing; }
 .drag-handle:focus-visible { outline: 2px solid #436d37; outline-offset: 3px; }
 .clip .clip-position { width: 70px; }
+.scene-options { flex-basis: 100%; padding-top: 12px; border-top: 1px solid #dce5d4; }
+.scene-options label { width: auto; }
+.draft-preview { margin-bottom: 24px; }
+.scene-screen { position: relative; width: 100%; max-width: 660px; max-height: 420px; background: #000; overflow: hidden; margin: 18px auto; border-radius: 8px; }
+.scene-screen.portrait { max-width: 236px; }
+.scene-picture { width: 100%; height: 100%; background: #000; transform-origin: center; }
+.scene-picture img, .scene-picture video { width: 100%; height: 100%; display: block; }
+.scene-caption { position: absolute; bottom: 8%; width: 90%; left: 5%; text-align: center; color: white; font-size: clamp(12px, 1.5vw, 22px); font-weight: 600; white-space: pre-wrap; text-shadow: 1px 1px 2px black, -1px -1px 2px black; }
 .icon-button { padding: 5px 8px; color: #5b7353; border-radius: 5px; border: 1px solid transparent; font-size: 19px; line-height: 1; }
 .icon-button:hover:not(:disabled) { background: #e3eadb; border-color: #cad7bc; }
 .empty { text-align: center; color: #7f8b77; line-height: 1.8; border: 1px dashed #d7e1ce; border-radius: 9px; }

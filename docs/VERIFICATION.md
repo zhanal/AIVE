@@ -1,9 +1,62 @@
 # Verification record
 
-Recorded 2026-11-22/23. This separates implementation, automated checks, real local
+Updated 2026-11-26; earlier sections retain dated 2026-11-22/23 evidence. This separates implementation, automated checks, real local
 behavior, and external-account checks. It is not a production-readiness claim.
 
-## Automated checks
+## Current milestone: four slides and incremental export
+
+On 2026-11-26, the full backend suite passed **41 tests in 50.24 seconds** and the
+frontend suite passed **8 tests**. TypeScript and production build passed. The
+backend run includes actual FFmpeg exports with changed visual/caption/audio
+layers, reordering, changed source bytes, corrupted cache repair, and cancellation
+before artifact publication. Compressed picture NAL hashes match between cached
+scenes and the assembled export, excluding codec headers inserted by concatenation.
+The existing two-format mixed-media render checks also still pass.
+
+The API and independent planner accept 200 scenes; backend and frontend tests
+plan 200 nine-second scenes into 1800 seconds, enforce boundaries, and ensure an
+independent duration edit does not stretch its neighbours. This is not a full
+30-minute render or a 200-image browser responsiveness benchmark.
+
+The real API/worker demo imported four original PNG slides via multipart HTTP,
+then exported 16-second landscape films. It used no paid provider or publishing
+operation. Observed counters and elapsed time:
+
+| Run | Visual encoded / reused | Audio | Elapsed |
+| --- | --- | --- | --- |
+| Initial | 4 / 0 | Encoded | 12.539 s |
+| Unchanged | 0 / 4 | Reused | 2.849 s |
+| Scene 3 zoom | 1 / 3 | Reused | 4.904 s |
+
+Timing includes job pickup and polling, on this machine for one synthetic run.
+Local evidence: `.logs/scene-demo-f465c6a13a594c43b2cae69db220b939.json` and the
+**Four-slide incremental demo** project. The demo is silent and has captions off;
+caption/audio invalidation is covered by separate actual-render tests.
+
+Browser checks exercised Play/Pause, seeking to scene 4, continuous playback
+across background refreshes, immediate scene-source replacement, restoring and
+saving the original source/motion, and the latest MP4. The player reported
+1920 × 1080, 16 seconds, `readyState=4`, no media error, and playback advancing
+to 5.07 seconds. The export status displayed 3 reused / 1 rendered and reused
+audio. Browser testing found and corrected polling-induced pauses and colliding
+React keys between the preview/editor panels. After the final production rebuild,
+tab-switch checks observed exactly one draft preview in Media and Story, zero in
+Export, and one again when returning to Media. Playback remained active through
+multiple 2.5-second polls and reached scene 3 at eight seconds. The captured
+browser error/warning log was empty. Screenshot: `.logs/incremental-demo.jpg`.
+
+An API SQLite backup was made at
+`storage/backups/before-scene-cache-20261126.sqlite3`. The new scene fields use
+additive defaults; database schema version remains 2. Existing projects and job
+history were retained. API, worker, and production frontend are left running on
+loopback for the demonstration. Earlier shutdown statements below apply only to
+their dated verification sessions. External provider and GitHub access were not
+retested in this milestone, and no remote push is claimed.
+
+The design, demonstration steps and follow-up boundaries are documented in
+[INCREMENTAL_RENDERING.md](INCREMENTAL_RENDERING.md).
+
+## Historical automated checks — 2026-11-22/23
 
 - Backend API, persistence, durable jobs, rendering, and provider contract suite:
   **36 checks passed** in the latest run, including thumbnail-failure recovery,
