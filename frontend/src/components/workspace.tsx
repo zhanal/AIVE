@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Asset, Command, Detail, EditSettings, Job, Project, SystemStatus, activeJob, api } from "@/lib/api";
 import { MediaEditor } from "./media-editor";
 import { StoryEditor } from "./story-editor";
@@ -16,7 +17,7 @@ export function Workspace() {
   const [draft, setDraft] = useState<Project | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [status, setStatus] = useState<SystemStatus | null>(null);
-  const [tab, setTab] = useState("media");
+  const [tab, setTab] = useState("story");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +45,7 @@ export function Workspace() {
       });
       jobStates.current = new Map(result.jobs.map(job => [job.id, job.status]));
       if (finished) {
-        setMessage(`${finished.kind[0].toUpperCase() + finished.kind.slice(1)} ${finished.status}. Review the result in Export & publish.`);
+        setMessage(finished.kind === "prompt_plan" && finished.status === "completed" ? "Edit plan ready. Review the proposed changes in Story & sound." : `${finished.kind[0].toUpperCase() + finished.kind.slice(1)} ${finished.status}. Review the result in Export & publish.`);
         if (finished.error) setError(finished.error);
       }
       setDetail(result);
@@ -82,14 +83,14 @@ export function Workspace() {
     if (dirtyRef.current && !window.confirm("Discard the unsaved edits and open another project?")) return;
     await action(async () => {
       selectedRef.current = id; setSelected(id); setDetail(null); setDraft(null); draftRef.current = null;
-      dirtyRef.current = false; setDirty(false); setTab("media"); await refresh(id);
+      dirtyRef.current = false; setDirty(false); setTab("story"); await refresh(id);
     });
   }
   async function createProject() {
     if (dirtyRef.current && !window.confirm("Discard the unsaved edits and create a new project?")) return;
     await action(async () => {
       const project = await api<Project>("/api/projects", { method: "POST", body: JSON.stringify({ name: newName.trim() }) });
-      selectedRef.current = project.id; setSelected(project.id); acceptDraft(project, false); setNewName(""); setTab("media");
+      selectedRef.current = project.id; setSelected(project.id); acceptDraft(project, false); setNewName(""); setTab("story");
       await refresh(project.id); setMessage("Project created. Import your first video, photo, or audio file.");
     });
   }
@@ -132,10 +133,11 @@ export function Workspace() {
   async function cancel(job: Job) { await action(async () => { await api(`/api/jobs/${job.id}/cancel`, { method: "POST", body: "{}" }); await refresh(); }); }
   function applyResult(job: Job) {
     if (!draftRef.current) return;
-    if (job.result.narration) update({ script: job.result.narration });
+    if (job.result.settings) updateSettings(job.result.settings);
+    else if (job.result.narration) update({ script: job.result.narration });
     else if (job.kind === "narration" && job.result.asset_id) {
       const asset = detail?.assets.find(item => item.id === job.result.asset_id);
-      updateSettings({ narration_asset_id: job.result.asset_id, captions: asset?.metadata.captions ?? [], captions_audio_id: job.result.asset_id });
+      updateSettings({ narration_asset_id: job.result.asset_id, timeline_narration: false, captions: asset?.metadata.captions ?? [], captions_audio_id: job.result.asset_id });
     } else if (job.result.captions) updateSettings({ captions: job.result.captions, captions_audio_id: job.result.asset_id ?? null });
     setMessage("Result copied into your draft. Review and save your edits.");
   }
@@ -143,7 +145,7 @@ export function Workspace() {
   const canRun = !busy && !hasJob && Boolean(status?.worker_online);
   const stale = dirty && draft && detail && draft.version < detail.project.version;
   return <div className="workspace">
-    <header className="app-header"><a className="brand" href="/"><span aria-hidden="true">▶</span><span>AI Video Editor<small>YOUR LOCAL STUDIO</small></span></a><div className="header-status"><span className={`status-dot ${status?.worker_online ? "online" : ""}`} />{status?.worker_online ? "Worker ready" : "Worker offline"}<span className="local-tag">LOCAL WORKSPACE</span></div></header>
+    <header className="app-header"><Link className="brand" href="/"><span aria-hidden="true">▶</span><span>AI Video Editor<small>YOUR LOCAL STUDIO</small></span></Link><div className="header-status"><span className={`status-dot ${status?.worker_online ? "online" : ""}`} />{status?.worker_online ? "Worker ready" : "Worker offline"}<span className="local-tag">LOCAL WORKSPACE</span></div></header>
     <div className="app-layout">
       <aside className="sidebar"><div className="section-heading"><h2>Projects</h2><span className="pill">{projects.length}</span></div>
         <form onSubmit={event => { event.preventDefault(); void createProject(); }}><label className="sr-only" htmlFor="new-project">New project name</label><input id="new-project" placeholder="Name your next story" value={newName} maxLength={100} onChange={event => setNewName(event.target.value)} disabled={busy} required /><button className="button primary full-width" disabled={busy || !newName.trim()}>＋ Create project</button></form>
@@ -157,11 +159,12 @@ export function Workspace() {
         {draft && detail ? <>
           <div className="project-heading"><div><p className="eyebrow">FROM A FEW CLIPS TO A COMPLETE STORY</p><label className="sr-only" htmlFor="project-name">Project name</label><input id="project-name" className="project-title" maxLength={100} value={draft.name} disabled={busy} onChange={e => update({ name: e.target.value })} /></div><div className="save-controls"><span>{dirty ? "Unsaved changes" : "All changes saved"}</span><button className="button" disabled={busy || !dirty} onClick={() => void action(async () => { await save(); await refresh(); setMessage("Project saved."); })}>{busy ? "Working…" : "Save project"}</button></div></div>
           {stale && <div className="notice">The saved project changed while you were editing. Your unsaved draft has been kept. <button className="button small" onClick={() => { if (window.confirm("Discard your draft and load the latest saved version?")) acceptDraft(detail.project, false); }}>Reload saved version</button></div>}
-          <nav className="editor-tabs" aria-label="Editing stages">{[["media", "01", "Media & sequence"], ["story", "02", "Story & sound"], ["export", "03", "Export & publish"]].map(([value, number, label]) => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "active" : ""} onClick={() => setTab(value)}><span>{number}</span>{label}</button>)}</nav>
+          <nav className="editor-tabs" aria-label="Editing stages">{[["story", "01", "Story & sound"], ["media", "02", "Media & sequence"], ["export", "03", "Export & publish"]].map(([value, number, label]) => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "active" : ""} onClick={() => setTab(value)}><span>{number}</span>{label}</button>)}</nav>
+          {tab !== "export" && detail.jobs.filter(activeJob).map(job => <div className="notice" role="status" key={job.id}><strong>{job.phase} · {Math.round(job.progress)}%</strong><progress value={job.progress} max={100} aria-label="Story job progress" /><button className="button small" onClick={() => setTab("export")}>View job details</button></div>)}
           <fieldset className="editor-fields" disabled={busy}>
             {tab !== "export" && <ScenePreview key={`preview-${draft.id}`} assets={detail.assets} settings={draft.settings} />}
             {tab === "media" && <MediaEditor key={`media-${draft.id}`} assets={detail.assets} settings={draft.settings} update={updateSettings} upload={upload} uploading={uploading} />}
-            {tab === "story" && <StoryEditor project={draft} assets={detail.assets} status={status} update={update} updateSettings={updateSettings} run={run} canRun={canRun} />}
+            {tab === "story" && <StoryEditor key={`story-${draft.id}`} project={draft} assets={detail.assets} status={status} update={update} updateSettings={updateSettings} run={run} canRun={canRun} jobs={detail.jobs} dirty={dirty} />}
             {tab === "export" && <ExportEditor key={`export-${draft.id}`} project={draft} assets={detail.assets} jobs={detail.jobs} status={status} update={updateSettings} run={run} cancel={cancel} canRun={canRun} applyResult={applyResult}
               connect={() => action(async () => { await save(); const result = await api<{ authorization_url: string }>("/api/youtube/connect", { method: "POST", body: "{}" }); window.location.assign(result.authorization_url); })}
               disconnect={() => action(async () => { await api("/api/youtube/disconnect", { method: "POST", body: "{}" }); await refresh(); })} />}

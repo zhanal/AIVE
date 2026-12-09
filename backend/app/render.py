@@ -3,6 +3,8 @@
 import json
 import math
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable
 
@@ -10,6 +12,8 @@ from .config import Settings, storage_path
 from .media import input_options, normalized_image, probe, run_ffmpeg, stream_duration
 from .schemas import Caption, EditSettings, MAX_FILM_SECONDS
 from .render_cache import RenderCache, VIDEO_ENCODING
+from .commons import credits_for
+from .story_audio import assemble_narration
 
 
 def plan_clips(clips: list[dict], assets: dict[str, dict], duration: float) -> list[dict]:
@@ -60,7 +64,7 @@ def plan_scenes(clips: list[dict], assets: dict[str, dict]) -> list[dict]:
         asset = assets.get(clip["asset_id"])
         if not asset or asset["kind"] not in {"image", "video"}:
             raise ValueError("A selected scene asset is missing or is not a video/photo.")
-        frames = math.ceil(clip["duration"] * 30)
+        frames = math.ceil(clip["duration"] * 30 - 1e-8)
         if asset["kind"] == "video" and clip["start"] + frames / 30 > asset["metadata"]["duration"] + 1 / 30:
             raise ValueError(f"{asset['name']} has insufficient video for the selected scene duration.")
         if asset["kind"] != "image" and clip.get("effect", "none") != "none":
@@ -144,11 +148,17 @@ def render_video(settings: Settings, payload: dict, job_id: str,
     if edit.timing_mode == "scenes":
         plan = plan_scenes(clips, assets)
         visual_duration = sum(clip["frames"] for clip in plan) / 30
-        if narration and duration > visual_duration + 0.01:
+        if narration and not edit.timeline_narration and duration > visual_duration + 0.01:
             raise ValueError("Narration is longer than the scene timeline. Extend scenes or shorten the recording.")
         duration = visual_duration
     else:
         plan = plan_clips(clips, assets, duration)
+    if edit.timeline_narration:
+        if not narration or not narration["metadata"].get("segmented_narration"):
+            raise ValueError("Rebuild this story to create narration linked to its scenes.")
+        source_duration = float(narration["metadata"].get("audio_duration") or narration["metadata"]["duration"])
+        if any(clip.get("narration_start") is not None and clip["narration_start"] + clip["duration"] > source_duration + 0.001 for clip in plan):
+            raise ValueError("A scene points beyond its narration. Rebuild the story from the essay.")
     width, height = (1080, 1920) if edit.aspect_ratio == "9:16" else (1920, 1080)
     work = storage_path(settings, f"work/{job_id}")
     work.mkdir(parents=True, exist_ok=True)
@@ -156,7 +166,13 @@ def render_video(settings: Settings, payload: dict, job_id: str,
     destination = storage_path(settings, relative_output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     captions = [caption.model_dump() for caption in edit.captions]
-    if narration and edit.subtitles:
+    if edit.timeline_narration:
+        captions, offset = [], 0
+        for clip in plan:
+            captions.extend({**cue, "start": cue["start"] + offset, "end": min(cue["end"], clip["duration"]) + offset}
+                            for cue in clip["local_captions"] if cue["start"] < clip["duration"])
+            offset += clip["duration"]
+    if narration and edit.subtitles and not edit.timeline_narration:
         if captions and edit.captions_audio_id != narration["id"]:
             raise ValueError("These subtitles belong to different audio. Transcribe the selected narration or regenerate it.")
         if not captions:
@@ -165,11 +181,19 @@ def render_video(settings: Settings, payload: dict, job_id: str,
             raise ValueError("The narration has no subtitle timings. Run transcription or turn subtitles off.")
     # Validate captions before spending time encoding visual clips.
     count = write_subtitles(captions, work / "captions.srt", duration) if edit.subtitles else 0
-    cache = RenderCache(settings, cancelled)
-    normalized = []
-    scene_results = []
+    stopped = threading.Event()
+    scene_cancelled = lambda: stopped.is_set() or cancelled()
+    cache = RenderCache(settings, scene_cancelled)
+    normalized = [None] * len(plan)
+    scene_results = [None] * len(plan)
+    starts = []
     elapsed_frames = 0
-    for index, clip in enumerate(plan):
+    for clip in plan:
+        starts.append(elapsed_frames / 30)
+        elapsed_frames += clip["frames"]
+
+    def render_scene(index):
+        clip = plan[index]
         asset = assets[clip["asset_id"]]
         source = storage_path(settings, asset["path"])
         if edit.fit == "crop":
@@ -180,54 +204,71 @@ def render_video(settings: Settings, payload: dict, job_id: str,
             if asset["kind"] == "image":
                 image_path = work / f"image-{index}.png"
                 normalized_image(source, image_path)
-                arguments = ["-loop", "1", *input_options(image_path)]
+                arguments = ["-framerate", "30", *input_options(image_path)]
             else:
                 if clip["effect"] != "none":
                     raise ValueError("Zoom effects currently apply to photographs only.")
                 arguments = ["-ss", str(clip["start"]), *input_options(source)]
             visual_filter = f"{sizing},setsar=1,setpts=PTS-STARTPTS,fps=30"
+            if asset["kind"] == "image":
+                # Decode and size one frame, then repeat the in-memory frame.
+                # Looping the PNG input used to decode/scale it 30 times/sec.
+                visual_filter = f"{sizing},setsar=1,loop=loop=-1:size=1:start=0,setpts=N/(30*TB),fps=30"
             if clip["effect"] != "none":
                 fraction = f"min(on/{max(1, clip['frames'] - 1)},1)"
                 zoom = f"1+0.15*{fraction}" if clip["effect"] == "zoom_in" else f"1.15-0.15*{fraction}"
                 visual_filter += f",zoompan=z='{zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30"
             arguments += ["-map", "0:v:0", "-an", "-vf", visual_filter + ",tpad=stop_mode=clone:stop_duration=0.034,format=yuv420p",
                           "-frames:v", str(clip["frames"]), *VIDEO_ENCODING, str(target)]
-            run_ffmpeg(arguments, work, f"clip-{index}.log", cancelled=cancelled, timeout=settings.render_timeout_seconds)
+            run_ffmpeg(["-filter_threads", "1", *arguments], work, f"clip-{index}.log", cancelled=scene_cancelled, timeout=settings.render_timeout_seconds)
         output, visual_key, visual_hit = cache.artifact("visual", {
             "source": cache.source_hash(source), "kind": asset["kind"], "start": clip["start"] if asset["kind"] == "video" else 0,
             "frames": clip["frames"], "width": width, "height": height, "fit": edit.fit, "effect": clip["effect"],
         }, build_visual, frames=clip["frames"], dimensions=(width, height))
-        local_captions = scene_captions(captions, elapsed_frames / 30, clip["duration"]) if count else []
+        local_captions = scene_captions(captions, starts[index], clip["duration"]) if count else []
         output_key = visual_key
         if local_captions:
             caption_file = work / f"captions-{index}.srt"
             local_count = write_subtitles(local_captions, caption_file, clip["duration"])
             if local_count:
                 font_size = 18 if edit.aspect_ratio == "9:16" else 22
+                style = (f"FontName=Arial,FontSize={font_size},PrimaryColour=&H00FFFFFF,Outline=1,Shadow=0,MarginV=26"
+                         if edit.subtitle_style == "classic" else
+                         f"FontName=Arial,FontSize={font_size + 2},Bold=1,PrimaryColour=&H0098DFFF,BackColour=&H60000000,BorderStyle=3,Outline=3,Shadow=0,MarginV=32")
                 def build_captions(target):
                     arguments = [*input_options(output), "-an", "-vf",
-                                 f"subtitles=filename={caption_file.name}:force_style='FontName=Arial,FontSize={font_size},Outline=1,Shadow=0,MarginV=26'",
+                                 f"subtitles=filename={caption_file.name}:force_style='{style}'",
                                  "-frames:v", str(clip["frames"]), *VIDEO_ENCODING, str(target)]
-                    run_ffmpeg(arguments, work, f"captions-{index}.log", cancelled=cancelled, timeout=settings.render_timeout_seconds)
-                output, output_key, _ = cache.artifact("captions", {"visual": visual_key, "srt": caption_file.read_text(encoding="utf-8"), "font_size": font_size},
+                    run_ffmpeg(["-filter_threads", "1", *arguments], work, f"captions-{index}.log", cancelled=scene_cancelled, timeout=settings.render_timeout_seconds)
+                output, output_key, _ = cache.artifact("captions", {"visual": visual_key, "srt": caption_file.read_text(encoding="utf-8"), "style": style},
                                                       build_captions, frames=clip["frames"], dimensions=(width, height))
-        elapsed_frames += clip["frames"]
-        normalized.append(output)
-        scene_results.append({"id": clip["id"], "revision": clip["revision"], "visual_key": visual_key,
-                              "output_key": output_key, "visual_reused": visual_hit, "frames": clip["frames"]})
-        progress(5 + (index + 1) / len(plan) * 55, f"Scene {index + 1}/{len(plan)}: {'reused' if visual_hit else 'rendered'}")
+        return output, {"id": clip["id"], "revision": clip["revision"], "visual_key": visual_key,
+                        "output_key": output_key, "visual_reused": visual_hit, "frames": clip["frames"]}
+
+    # Completion order is independent of playback order. Keep results indexed.
+    pool = ThreadPoolExecutor(max_workers=settings.render_parallel_scenes, thread_name_prefix="scene")
+    futures = {}
+    try:
+        futures = {pool.submit(render_scene, index): index for index in range(len(plan))}
+        for completed, future in enumerate(as_completed(futures), 1):
+            index = futures[future]
+            normalized[index], scene_results[index] = future.result()
+            progress(5 + completed / len(plan) * 55, f"Scenes ready: {completed}/{len(plan)}")
+    finally:
+        # Cancel queued work and reap running FFmpeg processes on any failure.
+        stopped.set()
+        pool.shutdown(wait=True, cancel_futures=True)
+    stopped.clear()
     manifest = work / "sequence.txt"
     # Only generated hexadecimal filenames enter this manifest; no user path quoting.
     manifest.write_text("\n".join(f"file '../../cache/render/{path.name}'" for path in normalized), encoding="utf-8")
-    progress(65, "Joining clips")
-    run_ffmpeg(["-f", "concat", "-safe", "0", "-protocol_whitelist", "file,pipe", "-i", manifest.name,
-                "-c", "copy", "visual.mp4"], work, "join.log", cancelled=cancelled, timeout=settings.render_timeout_seconds)
 
     arguments = []
     filters, audio_inputs = [], []
     next_input = 0
+    timeline_audio = work / "timeline-narration.wav"
     if narration:
-        arguments += input_options(storage_path(settings, narration["path"]))
+        arguments += input_options(timeline_audio if edit.timeline_narration else storage_path(settings, narration["path"]))
         filters.append(f"[{next_input}:a:0]asetpts=PTS-STARTPTS,volume={edit.narration_volume},aresample=48000,apad[narration]")
         audio_inputs.append("[narration]")
         next_input += 1
@@ -244,17 +285,37 @@ def render_video(settings: Settings, payload: dict, job_id: str,
         filters.append(f"[{next_input}:a]anull[audio]")
     progress(78, "Mixing audio and subtitles")
     def build_audio(target):
+        if edit.timeline_narration:
+            assemble_narration(storage_path(settings, narration["path"]), plan, timeline_audio, cancelled)
         run_ffmpeg([*arguments, "-filter_complex", ";".join(filters), "-map", "[audio]", "-t", str(duration),
                     "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000", "-map_metadata", "-1", str(target)],
                    work, "audio.log", cancelled=cancelled, timeout=settings.render_timeout_seconds)
-    audio_path, _, _ = cache.artifact("audio", {
+    audio_path, audio_key, _ = cache.artifact("audio", {
+        "narration_ranges": [[clip.get("narration_start"), clip["frames"]] for clip in plan] if edit.timeline_narration else None,
         "duration": duration, "narration": cache.source_hash(storage_path(settings, narration["path"])) if narration else None,
         "music": cache.source_hash(storage_path(settings, music["path"])) if music else None,
         "narration_volume": edit.narration_volume if narration else None,
         "music_volume": edit.music_volume if music else None, "music_offset": edit.music_offset if music else None,
     }, build_audio, duration=duration)
+    timeline_audio.unlink(missing_ok=True)
+    credit_path = destination.with_suffix(".credits.txt")
+    credit_path.write_text(credits_for(plan, assets) + "\nMusic: " + (music["metadata"].get("credit", music["name"]) if music else "None"), encoding="utf-8")
+    credits_relative = credit_path.relative_to(settings.data_dir).as_posix()
+    receipt = cache.export_receipt(project["id"], {"scenes": [scene["output_key"] for scene in scene_results],
+                                                 "audio": audio_key})
+    reused = cache.find_export(receipt)
+    if reused:
+        progress(98, "Reusing the verified completed MP4")
+        for temporary in work.glob("image-*.png"):
+            if temporary.resolve().is_relative_to(work.resolve()):
+                temporary.unlink(missing_ok=True)
+        cache.check_cancelled()
+        return {**reused, "credits_path": credits_relative, "caption_count": count, "project_version": project["version"],
+                "cache": cache.stats, "cache_validation": cache.validation, "scenes": scene_results,
+                "cache_storage": cache.trim(), "video_stream_copy": True, "export_reused": True}
     progress(92, "Assembling MP4 without re-encoding")
-    run_ffmpeg([*input_options(work / "visual.mp4"), *input_options(audio_path), "-map", "0:v:0", "-map", "1:a:0",
+    run_ffmpeg(["-f", "concat", "-safe", "0", "-protocol_whitelist", "file,pipe", "-i", manifest.name,
+                *input_options(audio_path), "-map", "0:v:0", "-map", "1:a:0",
                 "-c", "copy", "-movflags", "+faststart", "-map_metadata", "-1", "final.mp4"],
                work, "final.log", cancelled=cancelled, timeout=settings.render_timeout_seconds)
     final = work / "final.mp4"
@@ -274,9 +335,12 @@ def render_video(settings: Settings, payload: dict, job_id: str,
     (work / "plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
     # These generated intermediates are reproducible; retain only plans/captions/logs.
     # Work is resolved and checked inside storage before any file is removed.
-    for temporary in [work / "visual.mp4", *work.glob("image-*.png")]:
+    for temporary in work.glob("image-*.png"):
         if temporary.resolve().is_relative_to(work.resolve()):
             temporary.unlink(missing_ok=True)
-    return {"path": relative_output, "duration": actual, "width": width, "height": height,
-            "size": destination.stat().st_size, "caption_count": count, "project_version": project["version"],
-            "cache": cache.stats, "scenes": scene_results, "cache_storage": cache.trim(), "video_stream_copy": True}
+    result = {"path": relative_output, "duration": actual, "width": width, "height": height,
+              "size": destination.stat().st_size}
+    cache.remember_export(receipt, result)
+    return {**result, "credits_path": credits_relative, "caption_count": count, "project_version": project["version"],
+            "cache": cache.stats, "cache_validation": cache.validation, "scenes": scene_results,
+            "cache_storage": cache.trim(), "video_stream_copy": True, "export_reused": False}

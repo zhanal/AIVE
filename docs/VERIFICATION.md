@@ -1,9 +1,37 @@
 # Verification record
 
-Updated 2026-11-26; earlier sections retain dated 2026-11-22/23 evidence. This separates implementation, automated checks, real local
+Updated 2026-11-27; earlier sections retain dated evidence. This separates implementation, automated checks, real local
 behavior, and external-account checks. It is not a production-readiness claim.
 
-## Current milestone: four slides and incremental export
+## Export optimizations and full synthetic benchmark — 2026-11-27
+
+The full backend suite passed **43 tests in 55.80 seconds**, including two-format
+FFmpeg rendering, shared-key concurrency, sibling cancellation on scene failure,
+same-size corruption with restored mtime, missing/corrupt completed exports,
+legacy validation receipts, layer invalidation and compressed-picture preservation.
+The backend suite ran on the host because sandboxed FastAPI TestClient stalled.
+All test data was isolated from the normal editor storage.
+
+The frontend suite passed **8 tests**, `npm run typecheck` passed, and ESLint
+passed for the two changed frontend files. An existing unescaped apostrophe in
+the touched export component was corrected. No fresh production build or browser
+interaction is claimed by these checks.
+
+The isolated real-worker benchmark exported 200 unique synthetic slides, nine
+seconds each, with zoom, burned captions and silent AAC audio. The first export
+took **1558.553 s**; changing slide 125's zoom direction took **39.039 s**, with
+one visual/caption miss and 199 reuses; unchanged export took **12.721 s** and
+returned the same completed MP4. Metadata/frame-count and compressed-picture
+comparisons passed. Both complete videos also passed FFmpeg decoding with
+`-xerror`; 53,730 unchanged picture packets match outside slide 125.
+Reproducible evidence is recorded
+in [BENCHMARK_200_SCENES.md](BENCHMARK_200_SCENES.md).
+
+These are measurements of this synthetic worker workload on the current machine,
+not a 200-image browser responsiveness result, real-provider verification, or a
+controlled before/after comparison against the previous renderer revision.
+
+## Earlier milestone: four slides and incremental export — 2026-11-26
 
 On 2026-11-26, the full backend suite passed **41 tests in 50.24 seconds** and the
 frontend suite passed **8 tests**. TypeScript and production build passed. The
@@ -199,3 +227,26 @@ client or token JSON files. GitHub's repository permissions still reported
 The temporary verification servers are stopped at handoff. Use the three README
 start commands to run the app again. Live external-provider checks and GitHub
 push remain outstanding; the full goal is not marked complete.
+
+## Current continuation: reviewed prompts and photo reuse
+
+The earlier server-stop and test-count statements above describe their respective
+verification sessions. The current localhost API, worker and rebuilt production
+frontend are running. The frontend responds with HTTP 200.
+
+- Backend: 68 tests passed. Frontend: 13 tests passed. TypeScript and production
+  build passed; lint has zero errors and two existing local-image warnings.
+- [REVIEWED_PROMPT_EDITING.md](REVIEWED_PROMPT_EDITING.md) records the new plan/apply
+  flow, playback-controller regressions and its real 23-second worker export.
+- [PHOTO_SELECTION.md](PHOTO_SELECTION.md) records bounded job-scoped photo
+  selection, the 200-selection regression, and an eight-scene real Commons/local
+  speech export. The 38.667-second H.264/AAC MP4 passed full FFmpeg decoding.
+- Browser import/download and revised-control acceptance still await an unlocked
+  Windows desktop. HTTP checks are not substituted for browser evidence.
+- Current provider flags remain unconfigured for OpenAI, ElevenLabs and YouTube.
+  No paid provider request or YouTube upload was made in this continuation.
+- A fresh GitHub permission check still identifies account `s25717` with
+  `pull: true`, `push: false` for `bustler-asia/video_editor`. No push was attempted.
+
+The full goal remains incomplete pending the required live account/provider and
+browser checks.

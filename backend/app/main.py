@@ -180,7 +180,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ValueError("The requested asset does not belong to this project.")
         if command.kind == "transcription" and not command.asset_id:
             raise ValueError("Select an audio or video asset to transcribe.")
+        if command.kind == "build_story" and not project["script"].strip():
+            raise ValueError("Enter the essay before building the story.")
+        if command.kind in {"prompt_edit", "prompt_plan"} and not command.prompt.strip() and not command.plan_job_id:
+            raise ValueError("Enter an editing command.")
+        if command.plan_job_id and command.kind != "prompt_edit":
+            raise ValueError("An edit plan can only be used to apply edits.")
         payload = {"project": project, "assets": assets, "command": command.model_dump()}
+        if command.kind == "prompt_edit" and command.plan_job_id:
+            plan = get_job(command.plan_job_id)
+            if plan["project_id"] != project_id or plan["kind"] != "prompt_plan" or plan["status"] != "completed":
+                raise ValueError("Choose a completed edit plan from this project.")
+            if plan["result"]["project_version"] != project["version"]:
+                raise ConflictError("The project changed after this plan. Review a new plan before applying edits.")
+            payload["planned_commands"] = plan["result"]["commands"]
         if command.kind == "publish":
             from .youtube import connection_status
             youtube = connection_status(settings)
@@ -220,6 +233,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "The exported file is missing from local storage.")
         return FileResponse(path, media_type="video/mp4", filename=f"video-{job_id}.mp4",
                             content_disposition_type="attachment" if download else "inline")
+
+    @application.get("/api/jobs/{job_id}/credits", tags=["Media"])
+    def export_credits(job_id: str):
+        job = get_job(job_id)
+        if job["kind"] != "render" or job["status"] != "completed" or not job["result"].get("credits_path"):
+            raise HTTPException(404, "No credits file is available for this export.")
+        return FileResponse(storage_path(settings, job["result"]["credits_path"]), media_type="text/plain", filename="image-credits.txt")
 
     @application.post("/api/youtube/connect", tags=["YouTube"])
     def youtube_connect():

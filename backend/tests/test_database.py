@@ -46,7 +46,10 @@ def test_cancellation_and_interruption_are_terminal(tmp_path):
     database = Database(tmp_path / "editor.sqlite3")
     project = database.create_project("Cancel")
     first = database.enqueue(project["id"], "render", {}, "request-cancel")
+    assert not database.cancellation_requested(first["id"])
     assert database.cancel(first["id"])["status"] == "cancelled"
+    assert database.cancellation_requested(first["id"])
+    assert database.cancellation_requested("missing-job")
     assert database.claim() is None
     second = database.enqueue(project["id"], "render", {}, "request-recover")
     database.claim()

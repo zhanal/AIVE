@@ -457,7 +457,8 @@ For a future performance change, measure first, then consider:
 2. Add an index on `jobs(project_id, created_at)` and consider
    `assets(project_id, created_at)` / `projects(updated_at)`. Indexes remove scans
    or sorts but do not remove the O(returned bytes) cost of an unbounded response.
-3. Read only `cancel_requested` in worker polling instead of decoding full payloads.
+3. Implemented 2026-11-27: read only `cancel_requested` in worker polling instead
+   of decoding full payloads. HTTP history polling still needs separate work.
 4. Independent planning now avoids repeated frame corrections. Profile the legacy
    Fit planner before optimizing its O(C²) allocation path.
 5. Tail failure logs without reading the entire file; bound provider-response
@@ -514,3 +515,44 @@ request/response bytes plus network time; `render` polls until completion or its
 deadline. PNG buffers, upload-library buffers, JSON records and actual render
 workspace are separate costs. This script's fixed fixture size is not evidence
 that the application scales in constant time.
+
+## Export optimization update — 2026-11-27
+
+The renderer now runs at most P=2 scene tasks concurrently (configurable to one).
+This changes scheduling and constants, not the total asymptotic encoding work.
+Decoded/codec memory is bounded by P active scenes rather than all C scenes.
+Still-image decoding/scaling happens once before an in-memory frame loop; zoom,
+compression and burned captions still process each affected frame. Separate base
+and caption caches are intentionally preserved.
+
+`RenderCache.artifact` still reads O(B_c) bytes for checksums, but matching receipts
+now reuse their saved validation contracts without launching ffprobe. Misses and
+legacy receipts are probed. Per-key locks ensure simultaneous identical requests
+build once. `write_receipt` uses an atomic temporary file and O(receipt bytes)
+memory/time. Locks, futures and indexed outputs require O(C) metadata.
+
+`export_receipt` hashes the ordered scene/audio keys in O(C) fixed-size key work.
+`find_export` verifies the final output checksum in O(B_o) time and constant hash
+buffer space. A hit returns the same immutable file; it does not copy/remux it.
+`remember_export` checksums the new final file and writes a small receipt. A changed
+film uses one concat/mux operation, eliminating the full `visual.mp4` intermediate.
+Neither the changed nor unchanged export is O(1): hashes still read source,
+artifact and output bytes. Cache trimming remains O(E log E), and caption selection
+remains O(CK). The original per-function tables above are historical where these
+descriptions replace them.
+
+`Database.cancellation_requested` selects one flag by primary key: O(log J) in
+the SQLite B-tree model, O(1) result space; it no longer parses the job snapshot.
+The repeatable real-worker benchmark is `scripts/Benchmark-Rendering.py`. Its input
+generation, output verification and full decoding are outside its recorded export
+timings. Its bounded synthetic content is not a general photograph-speed guarantee.
+
+## Narrated-story photo selection follow-up
+
+`ImageSelector` indexes existing Commons assets once, caches at most 16 matches per
+distinct query for one job, and counts photo uses. For `A` assets, `C` selections,
+`Q` queries and `K <= 16` matches, its metadata work is expected
+`O(A + C K log K)` and auxiliary memory `O(A + Q K)`. Network, media validation,
+hashing and database operations are additional. See [PHOTO_SELECTION.md](PHOTO_SELECTION.md)
+for the bounds, failure behavior and the 200-selection regression; this does not
+replace the measured full-video export benchmark.

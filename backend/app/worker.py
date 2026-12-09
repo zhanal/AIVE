@@ -48,13 +48,16 @@ def worker_lock(settings: Settings):
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def maybe_apply(database: Database, original: dict, *, script=None, narration=None, captions=None, audio_id=None) -> bool:
+def maybe_apply(database: Database, original: dict, *, script=None, narration=None, captions=None, audio_id=None, edit=None) -> bool:
     command = {key: original[key] for key in ("name", "topic", "script", "language", "settings", "version")}
     command = json.loads(json.dumps(command))
+    if edit is not None:
+        command["settings"] = edit
     if script is not None:
         command["script"] = script
     if narration is not None:
         command["settings"]["narration_asset_id"] = narration
+        command["settings"]["timeline_narration"] = False
     if captions is not None:
         command["settings"]["captions"] = captions
         command["settings"]["captions_audio_id"] = audio_id
@@ -70,9 +73,30 @@ def execute_job(database: Database, settings: Settings, job: dict) -> dict:
     project = payload["project"]
     command = payload["command"]
     progress = lambda amount, phase: database.progress(job["id"], amount, phase)
-    cancelled = lambda: bool(database.job(job["id"])["cancel_requested"])
+    cancelled = lambda: database.cancellation_requested(job["id"])
     if cancelled():
         raise CancelledError("Job cancelled before starting.")
+    if job["kind"] == "prompt_plan":
+        from .prompt_plans import prepare_plan
+        progress(10, "Preparing an edit plan for review")
+        return prepare_plan(project, payload["assets"], command["prompt"], command.get("prompt_provider", "local"))
+    if job["kind"] in {"build_story", "prompt_edit", "ambient"}:
+        from .story import ImageSelector, build_story, make_ambient
+        if job["kind"] == "build_story":
+            result = build_story(database, settings, project, command, progress, cancelled)
+        elif job["kind"] == "prompt_edit":
+            from .prompt_edits import apply_prompt
+            progress(10, "Interpreting local editing commands")
+            prompt = "; ".join(payload["planned_commands"]) if "planned_commands" in payload else command["prompt"]
+            images = ImageSelector(database, settings, project["id"], cancelled, payload["assets"])
+            result = apply_prompt(project["settings"], prompt, payload["assets"],
+                                  images.select)
+            result.update(images.report())
+        else:
+            music = make_ambient(database, settings, project["id"])
+            result = {"settings": {**project["settings"], "music_asset_id": music["id"]}, "asset_id": music["id"]}
+        result["applied_to_project"] = False if cancelled() else maybe_apply(database, project, edit=result["settings"])
+        return result
     if job["kind"] == "render":
         return render_video(settings, payload, job["id"], progress, cancelled)
     if job["kind"] == "script":

@@ -22,7 +22,7 @@ export function MediaEditor({ assets, settings, update, upload, uploading }: {
     setAnnouncement(`Added ${asset.name} at position ${settings.clips.length + 1}.`);
   }
   function change(id: string, value: Partial<Pick<Clip, "start" | "duration" | "asset_id" | "effect">>) {
-    update({ clips: settings.clips.map(clip => clip.id === id ? { ...clip, ...value } : clip) });
+    update({ clips: settings.clips.map(clip => clip.id === id ? { ...clip, ...value, ...(value.asset_id ? { source_mode: "manual" as const } : {}) } : clip) });
   }
   function move(id: string, position: number) {
     const clips = moveClip(settings.clips, id, position);
@@ -56,14 +56,15 @@ export function MediaEditor({ assets, settings, update, upload, uploading }: {
         </div>
         <div className="asset-info"><strong title={asset.name}>{asset.name}</strong><span>{asset.kind} · {(asset.size / 1024 / 1024).toFixed(1)} MB{asset.metadata.duration ? ` · ${formatTime(asset.metadata.duration)}` : ""}</span>
           {asset.kind !== "audio" && <button className="button small" disabled={settings.clips.length >= MAX_SCENES} onClick={() => add(asset)}>Add to sequence</button>}
+          {asset.metadata.commons && <small><a href={asset.metadata.commons.page_url} target="_blank" rel="noreferrer">Commons source</a> · {asset.metadata.commons.license}</small>}
           {asset.metadata.has_audio && <button className="button small" onClick={() => update({ narration_asset_id: asset.id,
-            captions: asset.metadata.captions ?? [], captions_audio_id: asset.id })}>Use as narration</button>}
+            timeline_narration: false, captions: asset.metadata.captions ?? [], captions_audio_id: asset.id })}>Use as narration</button>}
         </div>
       </article>)}</div>}
     </section>
     <section className="panel">
       <div className="section-heading"><div><p className="eyebrow">02 / THE CUT</p><h2>Build your sequence</h2></div><span className="pill">{settings.clips.length} / {MAX_SCENES} scenes</span></div>
-      <p className="muted">Scenes play in this order. Start selects where a video begins. In scene timing, each duration stays independent; changing one scene keeps its neighbours' durations. Unchanged scenes are reused on the next export.</p>
+      <p className="muted">Scenes play in this order. Start selects where a video begins. In scene timing, each duration stays independent; changing one scene keeps its neighbours&apos; durations. Unchanged scenes are reused on the next export.</p>
       <p className="sequence-help" id="sequence-help">Drag the grip to another position, use the arrows, or enter a position and press Enter. With a grip focused, use Alt + ↑ / ↓, Home, or End.</p>
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
       {!settings.clips.length && <div className="empty small-empty">Add a video or photo from your library to start your sequence.</div>}
@@ -102,7 +103,7 @@ export function MediaEditor({ assets, settings, update, upload, uploading }: {
           <span className="clip-number">{String(index + 1).padStart(2, "0")}</span>
           <div className="clip-name"><strong>{asset?.name ?? "Missing file"}</strong><span>{asset?.kind ?? "unknown"}</span></div>
           <label>Start (s)<input aria-label={`Clip ${index + 1} start`} type="number" min={0} max={1800} step={0.1} value={clip.start} disabled={asset?.kind === "image"} onChange={e => change(clip.id, { start: Number(e.target.value) })} /></label>
-          <label>Duration (s)<input aria-label={`Clip ${index + 1} duration`} type="number" min={0.25} max={600} step={0.1} value={clip.duration} onChange={e => change(clip.id, { duration: Number(e.target.value) })} /></label>
+          <label>{settings.timeline_narration && clip.narration_start != null ? "Speech length (s)" : "Duration (s)"}<input aria-label={`Clip ${index + 1} duration`} type="number" min={0.25} max={600} step={0.1} value={clip.duration} disabled={settings.timeline_narration && clip.narration_start != null} onChange={e => change(clip.id, { duration: Number(e.target.value) })} /></label>
           <label className="clip-position">Move to<input key={`position-${index}`} aria-label={`Move clip ${index + 1} to position`} type="number" min={1} max={settings.clips.length} step={1} defaultValue={index + 1}
             onBlur={event => {
               const position = Number(event.currentTarget.value) - 1;
@@ -121,11 +122,12 @@ export function MediaEditor({ assets, settings, update, upload, uploading }: {
             <label>Scene {index + 1} source<select aria-label={`Scene ${index + 1} source`} value={clip.asset_id} onChange={event => change(clip.id, { asset_id: event.target.value, start: 0, effect: "none" })}>{assets.filter(item => item.kind !== "audio").map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
             <label>Photo motion<select aria-label={`Scene ${index + 1} motion`} value={clip.effect ?? "none"} disabled={asset?.kind !== "image"} onChange={event => change(clip.id, { effect: event.target.value as Clip["effect"] })}><option value="none">Still</option><option value="zoom_in">Slow zoom in</option><option value="zoom_out">Slow zoom out</option></select></label>
             <small>Saved scene revision {clip.revision ?? 1}. Source, trim, duration, and motion stay with this scene when reordered.</small>
+            {clip.narration_text && <p className="wide muted">{clip.narration_text}</p>}
           </div>}
         </li>;
       })}</ol>
       <div className="form-grid">
-        <label>Timing mode<select value={settings.timing_mode ?? "fit"} onChange={event => update({ timing_mode: event.target.value as EditSettings["timing_mode"] })}><option value="scenes">Independent scene durations</option><option value="fit">Fit all scenes to narration / target</option></select><small>Fit mode can change several scene lengths when the overall timing changes.</small></label>
+        <label>Timing mode<select disabled={settings.timeline_narration} value={settings.timing_mode ?? "fit"} onChange={event => update({ timing_mode: event.target.value as EditSettings["timing_mode"] })}><option value="scenes">Independent scene durations</option><option value="fit">Fit all scenes to narration / target</option></select><small>{settings.timeline_narration ? "Scene lengths follow the spoken essay." : "Fit mode can change several scene lengths when the overall timing changes."}</small></label>
         <label>Output format<select value={settings.aspect_ratio} onChange={e => update({ aspect_ratio: e.target.value as EditSettings["aspect_ratio"] })}><option value="9:16">9:16 · Vertical · 1080 × 1920</option><option value="16:9">16:9 · Landscape · 1920 × 1080</option></select></label>
         <label>Frame fitting<select value={settings.fit} onChange={e => update({ fit: e.target.value as EditSettings["fit"] })}><option value="contain">Fit whole image with black bars</option><option value="crop">Fill frame with a centered crop</option></select></label>
         <label>Target duration (seconds)<input type="number" min={2} max={MAX_FILM_SECONDS} disabled={settings.timing_mode === "scenes"} value={settings.target_duration} onChange={e => update({ target_duration: Number(e.target.value) })} /><small>Fit mode only: 2–1800 seconds, or the narration length. Scene mode uses the sum of scene durations.</small></label>

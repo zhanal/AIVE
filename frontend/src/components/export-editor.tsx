@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Asset, Command, EditSettings, Job, Project, SystemStatus, activeJob, formatTime, videoUrl } from "@/lib/api";
+import { API, Asset, Command, EditSettings, Job, Project, SystemStatus, activeJob, formatTime, videoUrl } from "@/lib/api";
 
 export function ExportEditor({ project, assets, jobs, status, update, run, cancel, connect, disconnect, canRun, applyResult }: {
   project: Project; assets: Asset[]; jobs: Job[]; status: SystemStatus | null;
@@ -27,8 +27,9 @@ export function ExportEditor({ project, assets, jobs, status, update, run, cance
         <label>Completed export<select value={selected.id} onChange={e => { setExportId(e.target.value); setConfirmPublish(false); }}>{exports.map(job => <option value={job.id} key={job.id}>{new Date(job.created_at * 1000).toLocaleString()} · {job.result.width} × {job.result.height} · {formatTime(job.result.duration)}</option>)}</select></label>
         <div className="export-preview"><video key={selected.id} src={videoUrl(selected.id)} controls preload="metadata" aria-label="Export preview" /></div>
         <div className="button-row"><a className="button primary" href={`${videoUrl(selected.id)}?download=true`}>Download MP4</a><span className="muted">Saved project version {selected.payload.project.version} · {formatTime(selected.result.duration)}</span></div>
-        {selected.result.cache && <p className="notice" role="status">Scenes: {selected.result.cache.visual_reused} reused, {selected.result.cache.visual_rendered} rendered. Caption layers: {selected.result.cache.captions_rendered} rendered. Audio: {selected.result.cache.audio_reused ? "reused" : "mixed"}. Final video assembled without re-encoding.</p>}
-        {selected.result.cache_storage?.over_budget && <p className="notice">This export's cached scenes exceed the 8 GiB reuse budget. They were retained for editing; free disk space before continuing.</p>}
+        {selected.result.credits_path && <a className="text-link" href={`${API}/api/jobs/${selected.id}/credits`}>Download image credits · keep with the film</a>}
+        {selected.result.cache && <p className="notice" role="status">Scenes: {selected.result.cache.visual_reused} reused, {selected.result.cache.visual_rendered} rendered. Caption layers: {selected.result.cache.captions_rendered} rendered. Audio: {selected.result.cache.audio_reused ? "reused" : "mixed"}. {selected.result.export_reused ? "The completed video was reused." : "Final video assembled without re-encoding."}</p>}
+        {selected.result.cache_storage?.over_budget && <p className="notice">This export&apos;s cached scenes exceed the 8 GiB reuse budget. They were retained for editing; free disk space before continuing.</p>}
       </> : <div className="empty export-empty"><span aria-hidden="true">▷</span><h3>Your next story goes here</h3><p>Add your media, build a sequence, and render your first video.</p></div>}
     </section>
     <section className="panel">
@@ -55,13 +56,14 @@ export function ExportEditor({ project, assets, jobs, status, update, run, cance
         <div className="section-heading"><strong className="capitalize">{job.kind}</strong><span className={`job-status ${job.status}`}>{job.status}</span></div>
         <p className="muted">{new Date(job.created_at * 1000).toLocaleString()} · {job.phase}</p>
         {job.error && <p className="error-text">{job.error}</p>}{job.result.warning && <p className="notice">{job.result.warning}</p>}
+        {job.result.message && <p className="notice">{job.result.message}</p>}
         {job.result.video_id && <a className="text-link" href={`https://www.youtube.com/watch?v=${encodeURIComponent(job.result.video_id)}`} target="_blank" rel="noreferrer">Open uploaded video ↗</a>}
         {job.result.narration && <details><summary>Generated script</summary><p className="script-result">{job.result.narration}</p></details>}
         {job.result.applied_to_project === false && <div className="notice">Your project changed while this job ran. Its result is saved separately. <button className="button small" onClick={() => applyResult(job)}>Use this result</button></div>}
         {activeJob(job) && <button className="button small" disabled={Boolean(job.cancel_requested)} onClick={() => void cancel(job)}>Cancel</button>}
         {(job.status === "failed" || job.status === "cancelled") && !job.result.video_id && <button className="button small" disabled={!canRun} onClick={() => {
-          const { kind, asset_id, voice_id, export_job_id, title, description, privacy, thumbnail_asset_id, made_for_kids, synthetic_media } = job.payload.command;
-          void run({ kind, asset_id, voice_id, export_job_id, title, description, privacy, thumbnail_asset_id, made_for_kids, synthetic_media });
+          const { kind, asset_id, voice_id, export_job_id, title, description, privacy, thumbnail_asset_id, made_for_kids, synthetic_media, prompt, prompt_provider, plan_job_id, voice_provider, include_music } = job.payload.command;
+          void run({ kind, asset_id, voice_id, export_job_id, title, description, privacy, thumbnail_asset_id, made_for_kids, synthetic_media, prompt, prompt_provider, plan_job_id, voice_provider, include_music });
         }}>Retry {job.kind === "publish" ? "saved upload" : "with current project"}</button>}
       </article>)}</div>
     </section>

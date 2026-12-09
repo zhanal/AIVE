@@ -4,13 +4,14 @@ import hashlib
 import json
 import os
 import subprocess
+import threading
 import uuid
 from pathlib import Path
 
 from .config import Settings, binary, storage_path
 from .media import CREATE_FLAGS, CancelledError, probe, sha256
 
-RENDER_PROFILE = "scene-cache-v1"
+RENDER_PROFILE = "scene-cache-v2"
 VIDEO_ENCODING = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-threads", "2",
                   "-pix_fmt", "yuv420p", "-profile:v", "high", "-level:v", "4.2",
                   "-bf", "0", "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",
@@ -21,6 +22,15 @@ def cache_key(value: dict) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
+def write_receipt(path: Path, value: dict) -> None:
+    temporary = path.with_name(f"{uuid.uuid4().hex}.partial")
+    try:
+        temporary.write_text(json.dumps(value), encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 class RenderCache:
     def __init__(self, settings: Settings, cancelled):
         self.settings = settings
@@ -29,7 +39,10 @@ class RenderCache:
         self.root.mkdir(parents=True, exist_ok=True)
         self.used: set[Path] = set()
         self.source_hashes: dict[Path, str] = {}
-        self.verified: set[str] = set()
+        self.verified: dict[str, dict] = {}
+        self.guard = threading.Lock()
+        self.key_locks: dict[str, threading.Lock] = {}
+        self.validation = {"probes": 0, "receipt_reuses": 0}
         # A changed encoder build invalidates old artifacts even when settings match.
         version = subprocess.run([binary("ffmpeg"), "-version"], capture_output=True, check=True,
                                  timeout=15, creationflags=CREATE_FLAGS).stdout
@@ -38,10 +51,11 @@ class RenderCache:
                       "captions_reused": 0, "audio_rendered": 0, "audio_reused": 0}
 
     def source_hash(self, path: Path) -> str:
-        if path not in self.source_hashes:
-            self.check_cancelled()
-            self.source_hashes[path] = sha256(path)
-        return self.source_hashes[path]
+        with self.guard:
+            if path not in self.source_hashes:
+                self.check_cancelled()
+                self.source_hashes[path] = sha256(path)
+            return self.source_hashes[path]
 
     def check_cancelled(self):
         if self.cancelled():
@@ -51,15 +65,33 @@ class RenderCache:
                  dimensions: tuple[int, int] | None = None, duration: float | None = None) -> tuple[Path, str, bool]:
         self.check_cancelled()
         key = cache_key({"kind": kind, "profile": self.profile, "dependencies": dependencies})
+        with self.guard:
+            lock = self.key_locks.setdefault(key, threading.Lock())
+        # Identical scenes share one build even when requested by two threads.
+        with lock:
+            return self._artifact(kind, key, build, frames, dimensions, duration)
+
+    def _artifact(self, kind, key, build, frames, dimensions, duration):
+        self.check_cancelled()
         path = self.root / f"{key}.mp4"
         receipt = self.root / f"{key}.json"
-        hit = key in self.verified
+        contract = {"frames": frames, "dimensions": list(dimensions) if dimensions else None, "duration": duration}
+        hit = self.verified.get(key) == contract
         if not hit and path.is_file() and receipt.is_file():
             try:
                 saved = json.loads(receipt.read_text(encoding="utf-8"))
                 hit = saved["key"] == key and saved["sha256"] == sha256(path)
                 if hit:
-                    self.validate(path, frames, dimensions, duration)
+                    # Identical bytes + the same validation contract preserve the
+                    # previous probe's proof. Never substitute mtime/size for SHA.
+                    if saved.get("validated") != contract:
+                        self.validate(path, frames, dimensions, duration)
+                        with self.guard:
+                            self.validation["probes"] += 1
+                        write_receipt(receipt, {**saved, "validated": contract})
+                    else:
+                        with self.guard:
+                            self.validation["receipt_reuses"] += 1
             except (OSError, ValueError, KeyError, TypeError):
                 hit = False
         if not hit:
@@ -69,7 +101,9 @@ class RenderCache:
                 build(temporary)
                 self.check_cancelled()
                 self.validate(temporary, frames, dimensions, duration)
-                metadata.write_text(json.dumps({"key": key, "sha256": sha256(temporary)}), encoding="utf-8")
+                with self.guard:
+                    self.validation["probes"] += 1
+                metadata.write_text(json.dumps({"key": key, "sha256": sha256(temporary), "validated": contract}), encoding="utf-8")
                 # Unfinished files are never treated as reusable cache hits.
                 os.replace(temporary, path)
                 os.replace(metadata, receipt)
@@ -77,10 +111,34 @@ class RenderCache:
                 temporary.unlink(missing_ok=True)
                 metadata.unlink(missing_ok=True)
         path.touch()
-        self.used.add(path)
-        self.verified.add(key)
-        self.stats[f"{kind}_{'reused' if hit else 'rendered'}"] += 1
+        with self.guard:
+            self.used.add(path)
+            self.verified[key] = contract
+            self.stats[f"{kind}_{'reused' if hit else 'rendered'}"] += 1
         return path, key, hit
+
+    def export_receipt(self, project_id: str, dependencies: dict) -> Path:
+        key = cache_key({"profile": self.profile, "assembly": 1, **dependencies})
+        return storage_path(self.settings, f"projects/{project_id}/exports/assembled-{key}.json")
+
+    def find_export(self, receipt: Path) -> dict | None:
+        self.check_cancelled()
+        try:
+            saved = json.loads(receipt.read_text(encoding="utf-8"))
+            result = saved["result"]
+            path = storage_path(self.settings, result["path"])
+            if path.parent != receipt.parent or path.suffix != ".mp4":
+                return None
+            if path.stat().st_size == result["size"] and sha256(path) == saved["sha256"]:
+                self.check_cancelled()
+                return result
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return None
+
+    def remember_export(self, receipt: Path, result: dict) -> None:
+        path = storage_path(self.settings, result["path"])
+        write_receipt(receipt, {"sha256": sha256(path), "result": result})
 
     @staticmethod
     def validate(path: Path, frames, dimensions, duration):

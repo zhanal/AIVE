@@ -31,6 +31,10 @@ Each command includes a request ID. Repeating the same command ID returns its
 existing job; changing its meaning is rejected. Jobs contain a snapshot of project
 settings and asset metadata. The database enforces one queued/running job per
 project, and one locked worker processes the queue sequentially.
+Within one render job, up to two scene tasks run concurrently; completed scenes
+are placed back in timeline order. Per-key locks prevent duplicate cache builds,
+and a scene failure cancels queued tasks and terminates sibling FFmpeg processes.
+Set `VIDEO_EDITOR_RENDER_SCENES=1` for sequential rendering on constrained machines.
 
 ## Clip identity and order
 
@@ -65,6 +69,12 @@ content-addressed visual scenes, optional captioned derivatives, and a separate
 audio mix; the final join/mux uses stream copy. Cache keys include actual source
 hashes and effective encoding dependencies. Draft preview reads originals, and
 unchanged polling responses do not replace the draft object or pause playback.
+Source and artifact bytes are still hashed on reuse. A receipt now records the
+successful media-validation contract, avoiding a new probe for identical bytes.
+The final concat and audio mux run in one stream-copy process. A project-local
+receipt can reuse a checksum-verified completed MP4 with the same ordered scene
+keys and audio key. Several completed jobs may therefore refer to the same file;
+future retention must account for those references before deleting exports.
 Dependency rules, cache retention, and measured evidence are in
 [INCREMENTAL_RENDERING.md](INCREMENTAL_RENDERING.md).
 

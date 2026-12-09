@@ -4,7 +4,9 @@ export type Caption = { start: number; end: number; text: string };
 export const MAX_SCENES = 200;
 export const MAX_FILM_SECONDS = 1800;
 export type Clip = { id: string; asset_id: string; start: number; duration: number;
-  effect: "none" | "zoom_in" | "zoom_out"; revision: number };
+  effect: "none" | "zoom_in" | "zoom_out"; revision: number;
+  narration_start?: number | null; narration_text?: string; local_captions?: Caption[];
+  image_query?: string; source_mode?: "manual" | "automatic" };
 export type Publishing = {
   title: string; description: string; privacy: "private" | "unlisted" | "public";
   thumbnail_asset_id: string | null; made_for_kids: boolean; synthetic_media: boolean;
@@ -14,6 +16,7 @@ export type EditSettings = {
   timing_mode: "fit" | "scenes"; music_offset: number;
   clips: Clip[]; narration_asset_id: string | null; music_asset_id: string | null;
   narration_volume: number; music_volume: number; subtitles: boolean;
+  timeline_narration?: boolean; subtitle_style?: "classic" | "cinematic";
   captions: Caption[]; captions_audio_id: string | null; publishing: Publishing;
 };
 export type Project = {
@@ -22,10 +25,13 @@ export type Project = {
 };
 export type Asset = {
   id: string; name: string; kind: "video" | "image" | "audio"; size: number;
-  metadata: { duration?: number; audio_duration?: number; width?: number; height?: number; has_audio?: boolean; captions?: Caption[] };
+  metadata: { duration?: number; audio_duration?: number; width?: number; height?: number; has_audio?: boolean; captions?: Caption[];
+    commons?: { title: string; artist: string; license: string; page_url: string }; segmented_narration?: boolean };
 };
 export type Command = {
-  kind: "script" | "narration" | "transcription" | "render" | "publish";
+  kind: "script" | "narration" | "transcription" | "render" | "publish" | "build_story" | "prompt_edit" | "prompt_plan" | "ambient";
+  prompt_provider?: "local" | "openai"; plan_job_id?: string;
+  prompt?: string; voice_provider?: "local" | "elevenlabs"; include_music?: boolean;
   asset_id?: string; voice_id?: string; export_job_id?: string;
 } & Partial<Publishing>;
 export type Job = {
@@ -33,10 +39,12 @@ export type Job = {
   progress: number; phase: string; error: string | null; cancel_requested: boolean;
   created_at: number; payload: { command: Command; project: Project };
   result: { duration?: number; width?: number; height?: number; asset_id?: string;
+    commands?: string[]; provider?: "local" | "openai"; project_version?: number; scene_count_before?: number; scene_count_after?: number;
+    settings?: EditSettings; previous_settings?: EditSettings; message?: string; credits_path?: string;
     narration?: string; title?: string; captions?: Caption[]; applied_to_project?: boolean;
     video_id?: string; url?: string; warning?: string; privacy?: string; cached?: boolean;
     cache?: { visual_rendered: number; visual_reused: number; captions_rendered: number; captions_reused: number; audio_rendered: number; audio_reused: number };
-    cache_storage?: { bytes: number; budget_bytes: number; over_budget: boolean }; video_stream_copy?: boolean };
+    cache_storage?: { bytes: number; budget_bytes: number; over_budget: boolean }; video_stream_copy?: boolean; export_reused?: boolean };
 };
 export type Detail = { project: Project; assets: Asset[]; jobs: Job[] };
 export type SystemStatus = {

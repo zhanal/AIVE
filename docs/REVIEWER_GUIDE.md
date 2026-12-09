@@ -1,7 +1,7 @@
 # Reviewer guide: implementation and review path
 
 This guide explains how the AI Video Editor is implemented and where to inspect
-its behavior. Updated 2026-11-26 for the four-slide incremental-rendering milestone,
+its behavior. Updated 2026-11-27 for export optimizations and a full synthetic benchmark,
 following the stable-node baseline `0980a90`. Setup instructions live in the [README](../README.md); detailed test
 results and their limitations live in [VERIFICATION.md](VERIFICATION.md).
 
@@ -226,11 +226,21 @@ audio mix independently. Source clip audio is muted; audio must be selected
 separately. Compatible scene outputs and mixed AAC audio are joined with stream
 copy. The final H.264/AAC MP4 is checked for video
 dimensions, frame count, and stream durations before it is moved to exports.
-Successful jobs remove the joined visual intermediate and normalized images,
+The concat and audio mux now share one invocation, avoiding a joined visual
+intermediate. Successful jobs remove normalized images,
 retaining reusable artifacts, diagnostic plans, subtitles, and logs. A soft 8 GiB
 LRU budget evicts cache artifacts unused by the current export. Failed work can
 leave intermediates for diagnosis. Full dependency/retention rules and the
 four-slide presentation are in [INCREMENTAL_RENDERING.md](INCREMENTAL_RENDERING.md).
+
+Up to two scenes execute concurrently inside the single worker. Per-key locks
+deduplicate concurrent identical requests, indexed results preserve scene order,
+and failures cancel sibling work. Matching artifact checksums reuse saved probe
+results; byte hashing still detects corruption. Ordered scene/audio keys can
+reuse a checksum-verified completed MP4, with the new job pointing to the same
+immutable file. Cancellation polling reads one SQL flag instead of decoding the
+full project snapshot. See `scripts/Benchmark-Rendering.py` for an isolated real
+worker benchmark and compressed-picture/full-decode validation.
 
 Provider-specific work is behind explicit job kinds:
 
@@ -344,7 +354,8 @@ controls beyond this local design.
 For extension review, inspect the actual bottleneck first: project/history polling
 returns full lists and snapshots, legacy Fit planning retains an O(C²) bound, and
 rendering uses disk intermediates and checksum reads. Independent planning is O(C).
-The 200-scene planner check is not a 30-minute encoding benchmark. Pagination,
+The planner checks are supplemented by a real-worker
+[200-scene / 30-minute benchmark](BENCHMARK_200_SCENES.md). Pagination,
 lightweight status responses and broader retention are natural next steps. A new job type spans
 the schema, frontend command/control, worker dispatch, implementation adapter,
 and tests. Backup/restore and migration guidance are in

@@ -19,8 +19,13 @@ class Settings:
     max_render_seconds: int = 1800
     max_cache_bytes: int = 8 * 1024 * 1024 * 1024
     render_timeout_seconds: int = 1800
+    render_parallel_scenes: int = 2
     api_origin: str = "http://127.0.0.1:8000"
     frontend_origin: str = "http://127.0.0.1:3000"
+
+    def __post_init__(self):
+        if self.render_parallel_scenes not in (1, 2):
+            raise ValueError("Render parallelism must be 1 or 2 scenes.")
 
     @property
     def database(self) -> Path:
@@ -33,7 +38,8 @@ class Settings:
 
 def settings_from_env() -> Settings:
     load_dotenv(ROOT / "backend" / ".env", override=False)
-    settings = Settings(data_dir=Path(os.environ.get("VIDEO_EDITOR_STORAGE", ROOT / "storage")).resolve())
+    settings = Settings(data_dir=Path(os.environ.get("VIDEO_EDITOR_STORAGE", ROOT / "storage")).resolve(),
+                        render_parallel_scenes=int(os.environ.get("VIDEO_EDITOR_RENDER_SCENES", "2")))
     settings.prepare()
     return settings
 

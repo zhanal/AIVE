@@ -8,7 +8,14 @@ On 2026-11-26 the immediate milestone became a **3–4 imported-slide demo** of
 incremental rendering and live draft preview. Large inputs remain a design target:
 200 scenes / 30 minutes are accepted by the model and tested by the planners.
 See [INCREMENTAL_RENDERING.md](INCREMENTAL_RENDERING.md) for acceptance evidence
-and the distinction between this demo and a future long-film benchmark.
+and [BENCHMARK_200_SCENES.md](BENCHMARK_200_SCENES.md) for the subsequent isolated
+200-slide / 30-minute synthetic export measurements on 2026-11-27.
+
+On 2026-12-02 the next milestone became a desktop **essay-to-film Copernicus demo**:
+speech-led scene lengths, automatically selected Commons photographs with manual
+replacement, ambient music, two subtitle styles, and prompt-based editing.
+See [NARRATED_STORIES.md](NARRATED_STORIES.md) for implementation, measured evidence,
+usage, and the explicit limits of the local command parser and provider checks.
 
 | ID | Required capability | Evidence required before completion |
 | --- | --- | --- |
@@ -29,7 +36,11 @@ and the distinction between this demo and a future long-film benchmark.
 | R15 | Tests and documentation | Useful unit/integration/render checks, browser flow, user guide, learning notes, known limitations |
 | R16 | Launch finished local app | Verified clean start of frontend, API, and worker with a complete user workflow |
 | R17 | Incremental visual, caption, and audio rendering | Four-slide real export; unchanged reuse; one-scene invalidation; compatible stream-copy assembly; corrupt/partial cache handling |
-| R18 | Immediate scene preview and scale preparation | Draft preview without a render job; independent durations; 200-scene / 30-minute planning; separate future long-film benchmark |
+| R18 | Immediate scene preview and scale preparation | Draft preview without a render job; independent durations; 200-scene / 30-minute planning and a separate real-worker export benchmark |
+| R19 | Essay-to-film workflow | Real Polish speech sets scene durations; speech and captions follow scene reorder/split |
+| R20 | Automatic photo matching and manual overrides | Commons downloads with source/license metadata; manual selections survive rebuilding |
+| R21 | Ambient music and two subtitle styles | Original ambient asset with volume control; classic and cinematic MP4 exports |
+| R22 | Prompt-based editing | Bounded Polish/English local commands, ownership/parameter validation, version-protected job application |
 
 ## Fixed technology choices
 
@@ -83,10 +94,12 @@ Current detailed evidence and limitations are in `VERIFICATION.md`.
 | R10 | Both formats probed and loaded in browser; actual playback observed; HTTP download integrity/range support verified; browser download automation stalled. |
 | R11–R13 | OAuth/upload/metadata/thumbnail implementation and contract tests; real account connection and approved publishing remain outstanding. |
 | R14 | Persistent states, atomic claims, idempotency, cancellation, stale edits, recovery, and resumable transfers tested. |
-| R15 | Guides, 41 passing backend checks, 8 passing frontend checks, TypeScript/build verification, browser evidence, and known limits recorded. |
+| R15 | Current suite: 68 backend and 13 frontend checks passed; TypeScript and production build passed; lint has zero errors and two existing image warnings. See PHOTO_SELECTION.md and REVIEWED_PROMPT_EDITING.md for the latest evidence; browser follow-up remains pending. |
 | R16 | API, worker, and production frontend passed a clean restart with persisted assets/exports and current CSS. Complete external-provider workflow remains pending. |
 | R17 | Actual four-slide exports recorded 4 encoded, then 4 reused, then 1 encoded / 3 reused. Tests cover layer invalidation, corruption, cancellation, reorder, and compressed picture preservation. |
-| R18 | Source-based draft preview and linear independent planning implemented. Planning validates 200 scenes / 1800 seconds; full long-film export benchmarking and per-scene AI narration are follow-ups. |
+| R18 | Source-based draft preview and linear independent planning implemented. Full synthetic 200-scene / 1800-second exports measured: 25:58.6 first, 39.0 s after one visual edit, 12.7 s unchanged. Real-photo/browser scale checks and per-scene AI narration remain follow-ups. |
+| R19–R21 | Polish narration-led Copernicus workflow, Commons suggestions, ambient music and two subtitle styles implemented. Photo selection now caches repeated queries, tries all bounded matches and warns when matches are reused; 200-selection regression passes. See PHOTO_SELECTION.md and NARRATED_STORIES.md. Image relevance still needs review. |
+| R22 | Local commands now support a review-before-apply plan, broader Polish phrasing and stale-version protection. Optional OpenAI interpretation is implemented and contract-tested; live provider and revised browser checks remain pending. See REVIEWED_PROMPT_EDITING.md. |
 
 The full goal remains incomplete while required live provider/account behavior is
 unverified. Mock provider tests alone do not prove OpenAI, ElevenLabs, or YouTube

@@ -163,6 +163,12 @@ class Database:
         with self.connect() as connection:
             return self.decode(connection.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
 
+    def cancellation_requested(self, job_id: str) -> bool:
+        # Rendering polls frequently: do not deserialize a 200-scene snapshot.
+        with self.connect() as connection:
+            row = connection.execute("SELECT cancel_requested FROM jobs WHERE id=?", (job_id,)).fetchone()
+            return row is None or bool(row[0])
+
     def jobs(self, project_id: str):
         with self.connect() as connection:
             return [self.decode(row) for row in connection.execute("SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC", (project_id,))]

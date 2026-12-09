@@ -15,9 +15,10 @@ export function buildTimeline(settings: EditSettings, assets: Asset[]): Timeline
   const narrationDuration = narration?.metadata.audio_duration ?? narration?.metadata.duration;
   let counts: number[];
   if (settings.timing_mode === "scenes") {
-    counts = settings.clips.map(clip => Math.ceil(clip.duration * 30));
+    counts = settings.clips.map(clip => Math.ceil(clip.duration * 30 - 1e-8));
     if (settings.clips.some((clip, i) => selected[i]!.kind === "video" && clip.start + counts[i] / 30 > (selected[i]!.metadata.duration ?? 0) + 1/30)) return empty("A scene exceeds its video's available footage.");
-    if (narrationDuration && narrationDuration > counts.reduce((sum, value) => sum + value, 0) / 30 + .01) return empty("Narration is longer than the scene timeline. Extend scenes or shorten the recording.");
+    if (!settings.timeline_narration && narrationDuration && narrationDuration > counts.reduce((sum, value) => sum + value, 0) / 30 + .01) return empty("Narration is longer than the scene timeline. Extend scenes or shorten the recording.");
+    if (settings.timeline_narration && settings.clips.some((clip, i) => clip.narration_start != null && clip.narration_start + counts[i] / 30 > (narrationDuration ?? 0) + .001)) return empty("A scene points beyond its narration. Rebuild the story from the essay.");
   } else {
     const duration = narrationDuration ?? settings.target_duration;
     const capacities = settings.clips.map((clip, index) => selected[index]!.kind === "image" ? clip.duration : Math.min(clip.duration, (selected[index]!.metadata.duration ?? 0) - clip.start));

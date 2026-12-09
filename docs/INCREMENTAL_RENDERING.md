@@ -2,8 +2,10 @@
 
 The first deliverable is a small example: four imported slides, immediate draft
 preview, one changed slide, and an export that reuses the other three. The model
-and planners accept up to 200 scenes and 30 minutes. A complete 200-scene export
-has not been benchmarked; the four-slide result is not a long-film speed promise.
+and planners accept up to 200 scenes and 30 minutes. A separate
+[200-scene benchmark](BENCHMARK_200_SCENES.md) now records actual 30-minute exports.
+The four-slide result alone is not a long-film speed promise; the larger
+benchmark uses synthetic content too.
 
 ## Show Andrzej the result
 
@@ -105,11 +107,19 @@ Keys are SHA-256 hashes of content and effective parameters. Scene ID/revision
 are intentionally not key inputs: two identical scenes, reordering, or undo can
 reuse identical rendered content. Sources are hashed once per unique path per
 export, detecting a changed file even at the same path. A cache receipt contains
-the artifact checksum. Reuse checks checksum and media properties; incomplete
-temporary files never count as hits. A build is validated before atomic renames.
+the artifact checksum and the media properties that were validated. Reuse checks
+the full checksum; matching bytes and validation requirements reuse that proof
+without launching ffprobe. Legacy receipts are probed once and upgraded. Same-size
+corruption with a restored modification time still invalidates the checksum.
+Incomplete temporary files never count as hits. A build is validated before
+atomic renames. Two scene tasks can run concurrently, with per-key locks to avoid
+building an identical artifact twice. Playback order is preserved independently
+of task completion order. The renderer profile is now `scene-cache-v2`, so the
+first export after this change regenerates artifacts made by the old pipeline.
 
 All scene outputs share H.264, resolution, pixel format, frame rate and time base.
-The join and final audio/video assembly use `-c copy`. This follows FFmpeg's
+The join and final audio/video assembly use one `-c copy` invocation, without a
+full-size intermediate visual MP4. This follows FFmpeg's
 [concat compatibility requirements](https://ffmpeg.org/ffmpeg-formats.html#concat-1)
 and [stream-copy behavior](https://ffmpeg.org/ffmpeg.html#Streamcopy). A caption
 burn-in still encodes that captioned scene. The saved base scene remains reusable.
@@ -119,8 +129,20 @@ burn-in still encodes that captioned scene. The saved base scene remains reusabl
 With C scenes, independent planning is O(C); reordering copies O(C) references,
 not media. Preview scene lookup is O(log C). Encoding cost follows affected
 frames, while hashing, cache checks, and assembly still read files. Every export
-writes a complete new MP4: changing one scene does not make total export O(1).
+writes a complete MP4 when the selected scene or audio keys changed. An unchanged
+export reuses its previous file after checksumming it, avoiding both assembly and
+a duplicate output file. Neither case is O(1): source/cache/output hashes still
+read bytes. Completed job records may share a final file; retention must respect
+all those references.
 See [COMPLEXITY.md](COMPLEXITY.md) for assumptions and remaining history costs.
+
+Still images are decoded and scaled once per scene; FFmpeg's decoded-frame
+`loop` filter supplies the subsequent frames. Zoom and caption encoding remain
+frame-dependent. Captioned scenes retain a separate base visual so changing text
+can reuse the image/zoom work. Burned-in captions still require their own encoding
+pass; merging them into the only visual artifact would remove that useful layer
+independence. Parallelism is bounded at two scenes, each with two encoder threads
+and one filter thread. `VIDEO_EDITOR_RENDER_SCENES=1` disables concurrency.
 
 The cache has an 8 GiB soft artifact budget. After a successful export, least
 recently used artifacts not used by that export are evicted. Current dependencies

@@ -114,6 +114,37 @@ def test_saved_project_survives_api_restart(editor):
         assert restarted.get(f"/api/projects/{project['id']}").json()["project"]["name"] == "Test story"
 
 
+def test_review_plan_is_read_only_and_apply_uses_server_commands(editor):
+    client, database, settings = editor
+    project = new_project(client)
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 64), "navy").save(buffer, "PNG")
+    asset = client.post(f"/api/projects/{project['id']}/assets", files={"file": ("portrait.png", buffer.getvalue(), "image/png")}).json()
+    update = {key: project[key] for key in ("name", "topic", "script", "language", "version", "settings")}
+    update["settings"]["clips"] = [{"asset_id": asset["id"], "duration": 5}]
+    project = client.put(f"/api/projects/{project['id']}", json=update).json()
+    endpoint = f"/api/projects/{project['id']}/jobs"
+    response = client.post(endpoint, json={"kind": "prompt_plan", "prompt": "Proszę przybliżyć pierwszą scenę i ustawić muzykę na 8%.", "request_id": "plan-review"})
+    assert response.status_code == 202
+    plan_id = response.json()["id"]
+    assert process_one(database, settings)
+    assert database.job(plan_id)["status"] == "completed"
+    assert database.project(project["id"]) == project
+    foreign = new_project(client)
+    assert client.post(f"/api/projects/{foreign['id']}/jobs", json={"kind": "prompt_edit", "plan_job_id": plan_id, "request_id": "foreign-plan"}).status_code == 400
+    apply = {"kind": "prompt_edit", "plan_job_id": plan_id, "prompt": "Muzyka 99%", "request_id": "apply-reviewed"}
+    response = client.post(endpoint, json=apply)
+    assert response.status_code == 202
+    assert process_one(database, settings)
+    changed = database.project(project["id"])
+    assert changed["settings"]["music_volume"] == .08
+    assert changed["settings"]["clips"][0]["effect"] == "zoom_in"
+    # Idempotent retries remain valid; a new request cannot reuse a stale plan.
+    assert client.post(endpoint, json=apply).json()["id"] == response.json()["id"]
+    rejected = client.post(endpoint, json={**apply, "request_id": "apply-stale"})
+    assert rejected.status_code == 409 and "changed after this plan" in rejected.json()["detail"]
+
+
 def test_clip_nodes_reorder_and_persist_without_changing_queued_render(editor):
     client, database, settings = editor
     project = new_project(client)

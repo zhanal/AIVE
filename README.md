@@ -12,8 +12,13 @@ for completion status; live AI and YouTube access require your own credentials.
 
 ## Start here
 
+- [Narration-first workflow and the Polish Copernicus demo](docs/NARRATED_STORIES.md)
+- [Reviewed editing prompts and preview playback improvements](docs/REVIEWED_PROMPT_EDITING.md)
+- [Reliable photo selection for long stories](docs/PHOTO_SELECTION.md)
+- [End-user acceptance checks and the recorded desktop walkthrough](docs/END_USER_ACCEPTANCE.md)
 - [Reviewer guide: implementation and code walkthrough](docs/REVIEWER_GUIDE.md)
 - [Four-slide demo and incremental rendering](docs/INCREMENTAL_RENDERING.md)
+- [Measured 200-slide / 30-minute benchmark](docs/BENCHMARK_200_SCENES.md)
 - [Stage 1: understand the setup](docs/STAGE_1.md)
 - [Use the editor](docs/USER_GUIDE.md)
 - [Configure AI and YouTube](docs/INTEGRATIONS.md)
@@ -149,8 +154,10 @@ storage/              Local database, imported media, exports, models, private t
   consume additional disk space. Export duration 2–1800 seconds, up to 200 scenes.
 - New projects keep independent scene durations. Unchanged visuals and audio are
   cached; final assembly copies compatible streams. The cache has an 8 GiB soft
-  budget, excluding exports/logs and peak working space. The first verified demo
-  has four slides; full 200-scene export performance remains to be benchmarked.
+  budget, excluding exports/logs and peak working space. A separate synthetic
+  200-slide / 30-minute run with zoom and captions took 25:58.6 initially, 39.0 s
+  after one slide changed, and 12.7 s unchanged. See the benchmark report for
+  hardware, checks and limits; these are one-run observations, not a guarantee.
 - CPU rendering/transcription may take longer than the video. Model download and
   provider availability depend on the network; no completion-time guarantee.
 - API and UI are intended for loopback. Public hosting requires authentication,

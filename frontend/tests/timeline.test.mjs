@@ -6,6 +6,14 @@ const photo = { id: "photo", kind: "image", metadata: {} };
 const clip = (id, duration) => ({ id, asset_id: "photo", start: 0, duration, effect: "none", revision: 1 });
 const settings = clips => ({ clips, timing_mode: "scenes", target_duration: 30 });
 
+test("scene-linked narration permits removing scenes but rejects out-of-range speech", () => {
+  const voice = { id: "voice", kind: "audio", metadata: { audio_duration: 10 } };
+  const edit = { ...settings([{ ...clip("a", 3), narration_start: 4 }]), narration_asset_id: "voice", timeline_narration: true };
+  assert.equal(buildTimeline(edit, [photo, voice]).frames, 90);
+  edit.clips[0].narration_start = 8;
+  assert.match(buildTimeline(edit, [photo, voice]).error, /beyond/);
+});
+
 test("200 nine-second scenes fill 30 minutes; changing one keeps other durations", () => {
   const clips = Array.from({ length: 200 }, (_, i) => clip(String(i), 9));
   const original = buildTimeline(settings(clips), [photo]);

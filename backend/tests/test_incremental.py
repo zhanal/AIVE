@@ -1,5 +1,9 @@
 import copy
+import os
 import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from PIL import Image
@@ -43,7 +47,7 @@ def test_cancelled_cache_build_never_becomes_a_hit(tmp_path):
 
 
 @pytest.mark.media
-def test_four_slide_incremental_render_and_layer_invalidation(tmp_path):
+def test_four_slide_incremental_render_and_layer_invalidation(tmp_path, monkeypatch):
     settings = Settings(tmp_path)
     settings.prepare()
     assets = []
@@ -66,13 +70,20 @@ def test_four_slide_incremental_render_and_layer_invalidation(tmp_path):
     cold = render("cold")
     assert cold["cache"]["visual_rendered"] == 4
     assert cold["cache"]["audio_rendered"] == 1
-    warm = render("warm")
+    with monkeypatch.context() as patch:
+        patch.setattr("app.render.run_ffmpeg", lambda *_args, **_kwargs: pytest.fail("Unchanged export invoked FFmpeg"))
+        patch.setattr("app.render_cache.probe", lambda *_args: pytest.fail("Verified bytes were unnecessarily probed"))
+        warm = render("warm")
+    assert warm["export_reused"] and warm["path"] == cold["path"]
+    assert warm["cache_validation"]["probes"] == 0
     assert warm["cache"]["visual_rendered"] == 0
     assert warm["cache"]["visual_reused"] == 4 and warm["cache"]["audio_reused"] == 1
     payload["project"]["settings"]["clips"][2]["effect"] = "zoom_in"
     changed = render("one-change")
     assert changed["cache"]["visual_rendered"] == 1 and changed["cache"]["visual_reused"] == 3
     assert changed["cache"]["audio_reused"] == 1
+    assert not changed["export_reused"]
+    assert not list((tmp_path / "work").glob("*/visual.mp4"))
     assert [i for i in range(4) if cold["scenes"][i]["visual_key"] != changed["scenes"][i]["visual_key"]] == [2]
     payload["project"]["settings"]["music_offset"] = 1
     sound = render("music-change")
@@ -96,10 +107,26 @@ def test_four_slide_incremental_render_and_layer_invalidation(tmp_path):
     assert replaced["cache"]["visual_rendered"] == 1
     # A corrupt cache cannot silently become a successful export.
     bad_key = replaced["scenes"][0]["visual_key"]
-    (settings.data_dir / "cache/render" / f"{bad_key}.mp4").write_bytes(b"broken")
+    bad_path = settings.data_dir / "cache/render" / f"{bad_key}.mp4"
+    before = bad_path.stat()
+    data = bytearray(bad_path.read_bytes())
+    data[-1] ^= 1
+    bad_path.write_bytes(data)
+    os.utime(bad_path, ns=(before.st_atime_ns, before.st_mtime_ns))
     repaired = render("repaired")
     assert repaired["cache"]["visual_rendered"] == 1
-    for item in (cold, warm, changed, sound, correction, reordered, repaired):
+    # A deleted final export must be assembled again, with no visual encoding.
+    storage_path(settings, repaired["path"]).unlink()
+    restored = render("missing-export")
+    assert not restored["export_reused"] and restored["cache"]["visual_rendered"] == 0
+    final = storage_path(settings, restored["path"])
+    broken = bytearray(final.read_bytes())
+    broken[-1] ^= 1
+    final.write_bytes(broken)
+    restored_again = render("corrupt-export")
+    assert not restored_again["export_reused"]
+    assert restored_again["cache"]["visual_rendered"] == 0
+    for item in (cold, warm, changed, sound, correction, reordered, restored_again):
         info = probe(storage_path(settings, item["path"]))
         video = next(stream for stream in info["streams"] if stream["codec_type"] == "video")
         assert int(video["nb_frames"]) == 120
@@ -115,3 +142,58 @@ def test_four_slide_incremental_render_and_layer_invalidation(tmp_path):
     for scene in cold["scenes"]:
         expected.extend(packet_hashes(settings.data_dir / "cache/render" / f"{scene['output_key']}.mp4"))
     assert packet_hashes(storage_path(settings, cold["path"])) == expected
+
+
+def test_parallel_cache_deduplicates_and_revalidates_legacy_receipts(tmp_path, monkeypatch):
+    import json
+    cache = RenderCache(Settings(tmp_path), lambda: False)
+    builds, probes = [], []
+    def build(target):
+        builds.append(target)
+        time.sleep(.05)
+        target.write_bytes(b"validated test artifact")
+    monkeypatch.setattr(RenderCache, "validate", staticmethod(lambda *args: probes.append(args)))
+    def request(_):
+        return cache.artifact("visual", {"source": "same"}, build, frames=30, dimensions=(1920, 1080))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outputs = list(pool.map(request, range(2)))
+    assert len(builds) == len(probes) == 1
+    assert sorted(hit for _, _, hit in outputs) == [False, True]
+    receipt = outputs[0][0].with_suffix(".json")
+    old = json.loads(receipt.read_text())
+    del old["validated"]
+    receipt.write_text(json.dumps(old))
+    cache = RenderCache(Settings(tmp_path), lambda: False)
+    assert request(0)[2]
+    assert len(probes) == 2 and len(builds) == 1
+    assert "validated" in json.loads(receipt.read_text())
+
+
+def test_parallel_scene_failure_cancels_other_work(tmp_path, monkeypatch):
+    settings = Settings(tmp_path)
+    settings.prepare()
+    assets = []
+    for i, colour in enumerate(("red", "blue")):
+        Image.new("RGB", (32, 32), colour).save(tmp_path / f"{i}.png")
+        assets.append({"id": str(i), "kind": "image", "path": f"{i}.png", "metadata": {}})
+    edit = EditSettings(timing_mode="scenes", subtitles=False,
+                        clips=[{"asset_id": str(i), "duration": 1} for i in range(2)])
+    barrier = threading.Barrier(2)
+    reaped = threading.Event()
+    def run(_arguments, _work, log_name, *, cancelled, **_kwargs):
+        barrier.wait(timeout=5)
+        if log_name == "clip-0.log":
+            raise ValueError("injected scene failure")
+        deadline = time.monotonic() + 5
+        while not cancelled() and time.monotonic() < deadline:
+            time.sleep(.01)
+        assert cancelled()
+        reaped.set()
+        raise CancelledError("sibling stopped")
+    monkeypatch.setattr("app.render.run_ffmpeg", run)
+    with pytest.raises(ValueError, match="injected scene failure"):
+        render_video(settings, {"project": {"id": "test", "version": 1, "settings": edit.model_dump()},
+                                "assets": assets}, "failure", lambda *_: None, lambda: False)
+    assert reaped.is_set()
+    assert not list(tmp_path.glob("cache/render/*.partial.mp4"))
+    assert not list(tmp_path.glob("projects/test/exports/*.mp4"))

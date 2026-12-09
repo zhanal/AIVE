@@ -21,6 +21,11 @@ class Clip(StrictModel):
     duration: float = Field(default=5, ge=0.25, le=600)
     effect: Literal["none", "zoom_in", "zoom_out"] = "none"
     revision: int = Field(default=1, ge=1)
+    narration_start: float | None = Field(default=None, ge=0, le=1800)
+    narration_text: str = Field(default="", max_length=12000)
+    local_captions: list["Caption"] = Field(default_factory=list, max_length=2000)
+    image_query: str = Field(default="", max_length=240)
+    source_mode: Literal["manual", "automatic"] = "manual"
 
 
 class Caption(StrictModel):
@@ -56,6 +61,8 @@ class EditSettings(StrictModel):
     music_volume: float = Field(default=0.12, ge=0, le=1)
     music_offset: float = Field(default=0, ge=0, le=MAX_FILM_SECONDS)
     subtitles: bool = True
+    subtitle_style: Literal["classic", "cinematic"] = "classic"
+    timeline_narration: bool = False
     captions: list[Caption] = Field(default_factory=list, max_length=2000)
     captions_audio_id: str | None = None
     publishing: PublishingSettings = Field(default_factory=PublishingSettings)
@@ -64,6 +71,8 @@ class EditSettings(StrictModel):
     def unique_clip_ids(self):
         if len({clip.id for clip in self.clips}) != len(self.clips):
             raise ValueError("Every sequence clip must have a unique ID.")
+        if self.timeline_narration and (self.timing_mode != "scenes" or not self.narration_asset_id):
+            raise ValueError("Scene narration requires scene timing and a narration source.")
         return self
 
 
@@ -80,7 +89,12 @@ class ProjectUpdate(ProjectCreate):
 
 
 class JobRequest(StrictModel):
-    kind: Literal["script", "narration", "transcription", "render", "publish"]
+    kind: Literal["script", "narration", "transcription", "render", "publish", "build_story", "prompt_edit", "prompt_plan", "ambient"]
+    prompt: str = Field(default="", max_length=2000)
+    prompt_provider: Literal["local", "openai"] = "local"
+    plan_job_id: str | None = Field(default=None, max_length=80)
+    voice_provider: Literal["local", "elevenlabs"] = "local"
+    include_music: bool = True
     asset_id: str | None = None
     export_job_id: str | None = None
     voice_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
