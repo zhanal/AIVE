@@ -15,6 +15,7 @@ for completion status; live AI and YouTube access require your own credentials.
 - [Narration-first workflow and the Polish Copernicus demo](docs/NARRATED_STORIES.md)
 - [Reviewed editing prompts and preview playback improvements](docs/REVIEWED_PROMPT_EDITING.md)
 - [Reliable photo selection for long stories](docs/PHOTO_SELECTION.md)
+- [Current browser acceptance checks](docs/BROWSER_ACCEPTANCE.md)
 - [End-user acceptance checks and the recorded desktop walkthrough](docs/END_USER_ACCEPTANCE.md)
 - [Reviewer guide: implementation and code walkthrough](docs/REVIEWER_GUIDE.md)
 - [Four-slide demo and incremental rendering](docs/INCREMENTAL_RENDERING.md)

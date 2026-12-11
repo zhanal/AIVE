@@ -75,9 +75,11 @@ while a play request is pending. A real failure stops draft playback for a retry
 - An initial test-copy export correctly rejected an imported WAV without scene
   timing provenance. Rebuilding local narration in the isolated project resolved
   this test setup issue. The original Copernicus project remained unchanged.
-- Current browser verification is **pending**: the embedded browser is unavailable
-  and Windows showed a PIN/lock screen. No new claim is made that the file chooser,
-  downloaded-file saving, or the revised controls were exercised through the UI.
+- Browser verification was initially blocked by an unavailable embedded browser
+  and a Windows PIN/lock screen. The subsequent
+  [browser acceptance follow-up](BROWSER_ACCEPTANCE.md) verifies reviewed edits,
+  playback, manual library-photo replacement and completed MP4 download. New-file
+  chooser imports remain unverified.
 - OpenAI translation is covered by contract/validation tests only. No paid calls
   were made. Automatic image ranking is unchanged in this follow-up.
 
@@ -91,3 +93,7 @@ while a play request is pending. A real failure stops draft playback for a retry
 - `preview-media.ts`: distinguish an expected asynchronous interruption from an
   actual failure. Regression tests exercise pause/seek, permission failure, retry,
   source replacement and late promise completion.
+
+The later browser follow-up also corrects the applied-plan confirmation:
+`PromptEditor` checks for the matching edit job's applied result, so the version
+change caused by successful application no longer looks like an outdated proposal.

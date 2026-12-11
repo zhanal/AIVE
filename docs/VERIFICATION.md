@@ -250,3 +250,16 @@ frontend are running. The frontend responds with HTTP 200.
 
 The full goal remains incomplete pending the required live account/provider and
 browser checks.
+
+## Browser follow-up on 2026-12-11
+
+The in-app browser recovered. [BROWSER_ACCEPTANCE.md](BROWSER_ACCEPTANCE.md) records
+the verified Polish review/apply flow, draft audio progress, manual library-photo
+replacement preserved through rebuilding, portrait export/playback, and a complete
+browser MP4 download with matching SHA-256. The 23-second portrait export also
+passed full FFmpeg decoding. Applied-plan feedback was corrected and verified
+after a passing production build/TypeScript and touched-file lint check.
+
+New-file import through the chooser still needs a manual check: automated file
+assignment failed before any upload, while the other browser actions succeeded.
+Live provider/account checks and GitHub write access remain outstanding.

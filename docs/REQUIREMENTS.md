@@ -86,12 +86,12 @@ Current detailed evidence and limitations are in `VERIFICATION.md`.
 | --- | --- |
 | R01 | Local setup, dependency records, and checks verified; full-editor source saved as a local milestone; remote push awaits access. |
 | R02 | Project create/read/edit and restart persistence tested; browser project creation/editing exercised. |
-| R03 | Actual video/image/audio HTTP imports verified; embedded browser file-picker automation stalled and desktop fallback was stopped by the UI tool's URL verification policy. |
+| R03 | Actual video/image/audio HTTP imports verified. Current browser file chooser opens, but automated file assignment failed before import. Manual selection of an existing library photo and its preservation through narration rebuilding passed; new-file import remains pending. See BROWSER_ACCEPTANCE.md. |
 | R04–R05 | AI adapters, controls, and contract tests implemented; real provider credentials/calls still required. |
 | R06–R07 | Real mixed-media renders verified in both formats. Stream-length regressions, stable nodes, saved order, and queued snapshot isolation are tested. Limit expanded to 200 scenes; new projects use independent durations and older projects retain proportional fitting. |
 | R08 | Actual local faster-whisper transcription produced four captions; both exports include them. |
 | R09 | Selected narration and background tones mixed in actual exports; perceptual music balance needs review with real content. |
-| R10 | Both formats probed and loaded in browser; actual playback observed; HTTP download integrity/range support verified; browser download automation stalled. |
+| R10 | Both formats probed and loaded in browser; playback observed. Current portrait export played unmuted; browser MP4 download completed and matched the stored export SHA-256. HTTP range support was verified separately. See BROWSER_ACCEPTANCE.md. |
 | R11–R13 | OAuth/upload/metadata/thumbnail implementation and contract tests; real account connection and approved publishing remain outstanding. |
 | R14 | Persistent states, atomic claims, idempotency, cancellation, stale edits, recovery, and resumable transfers tested. |
 | R15 | Current suite: 68 backend and 13 frontend checks passed; TypeScript and production build passed; lint has zero errors and two existing image warnings. See PHOTO_SELECTION.md and REVIEWED_PROMPT_EDITING.md for the latest evidence; browser follow-up remains pending. |
@@ -99,7 +99,7 @@ Current detailed evidence and limitations are in `VERIFICATION.md`.
 | R17 | Actual four-slide exports recorded 4 encoded, then 4 reused, then 1 encoded / 3 reused. Tests cover layer invalidation, corruption, cancellation, reorder, and compressed picture preservation. |
 | R18 | Source-based draft preview and linear independent planning implemented. Full synthetic 200-scene / 1800-second exports measured: 25:58.6 first, 39.0 s after one visual edit, 12.7 s unchanged. Real-photo/browser scale checks and per-scene AI narration remain follow-ups. |
 | R19–R21 | Polish narration-led Copernicus workflow, Commons suggestions, ambient music and two subtitle styles implemented. Photo selection now caches repeated queries, tries all bounded matches and warns when matches are reused; 200-selection regression passes. See PHOTO_SELECTION.md and NARRATED_STORIES.md. Image relevance still needs review. |
-| R22 | Local commands now support a review-before-apply plan, broader Polish phrasing and stale-version protection. Optional OpenAI interpretation is implemented and contract-tested; live provider and revised browser checks remain pending. See REVIEWED_PROMPT_EDITING.md. |
+| R22 | Local Polish review-before-apply flow verified in the browser, including unchanged settings before application and corrected applied-plan feedback. Broader local phrasing and stale-version protection are implemented. Optional OpenAI interpretation is contract-tested; live provider verification remains pending. See REVIEWED_PROMPT_EDITING.md and BROWSER_ACCEPTANCE.md. |
 
 The full goal remains incomplete while required live provider/account behavior is
 unverified. Mock provider tests alone do not prove OpenAI, ElevenLabs, or YouTube
