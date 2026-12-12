@@ -12,7 +12,8 @@ Folder** or run `code .` from the project root. Open two integrated terminals
 using **Terminal > New Terminal**.
 
 The project is a separate Git checkout. `origin` is the nickname for the GitHub
-repository at `https://github.com/bustler-asia/video_editor.git`.
+repository at `https://github.com/zhanal/AIVE.git`, selected on 12 December 2026.
+The earlier destination is retained locally as `previous-origin` for reference.
 
 ```powershell
 git status

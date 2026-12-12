@@ -6,7 +6,7 @@ sequence; write or generate a script; add narration, captions, and music; export
 channel. Built with Next.js, FastAPI, SQLite, FFmpeg, and a separate Python worker.
 No Docker or n8n is required.
 
-Repository: [bustler-asia/video_editor](https://github.com/bustler-asia/video_editor).
+Repository: [zhanal/AIVE](https://github.com/zhanal/AIVE).
 This checkout is still being verified. See the [requirements/evidence map](docs/REQUIREMENTS.md)
 for completion status; live AI and YouTube access require your own credentials.
 
@@ -39,7 +39,7 @@ Run in PowerShell. If the project is already installed, skip this section and us
 the start commands. Do not overwrite existing environment files containing keys.
 
 ```powershell
-git clone https://github.com/bustler-asia/video_editor.git ai-video-editor
+git clone https://github.com/zhanal/AIVE.git ai-video-editor
 cd ai-video-editor
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt

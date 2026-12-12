@@ -120,3 +120,17 @@ full decoding; cinematic browser playback finished and its download hash matched
 The second export reused every visual scene and the audio mix. No new ElevenLabs
 request was made. See [the complete film check](BROWSER_ACCEPTANCE.md#real-elevenlabs-narration-in-a-complete-film-on-2026-12-12)
 for the preparation boundaries, job IDs, dimensions, frame review and audio levels.
+
+## Repository destination selected
+
+On 12 December the user selected **zhanal/AIVE** as the destination for the finished
+project. The local `origin` now points to `https://github.com/zhanal/AIVE.git`;
+the earlier repository is retained as `previous-origin`. Setup/clone links, the
+workspace source link and the Commons client contact URL use the selected repo.
+The frontend production build, including TypeScript checks, passed after this
+link change. These local updates do not establish a successful push.
+
+The latest read-only check still identified GitHub CLI as `s25717`, with
+`push: false` for both repositories. CLI authorization as an account that can
+write to `zhanal/AIVE` remains necessary. The previous device code expired and
+must not be reused.

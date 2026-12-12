@@ -8,7 +8,7 @@ import httpx
 
 from .story_audio import check_cancelled
 
-HEADERS = {"User-Agent": "LocalVideoEditor/0.3 (https://github.com/bustler-asia/video_editor)"}
+HEADERS = {"User-Agent": "LocalVideoEditor/0.3 (https://github.com/zhanal/AIVE)"}
 API = "https://commons.wikimedia.org/w/api.php"
 
 
