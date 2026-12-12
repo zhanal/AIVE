@@ -8,7 +8,12 @@ To lokalna aplikacja dla jednej osoby, obsługiwana na komputerze w przeglądarc
 szerszą składnię polskich poleceń, opcjonalny interpreter OpenAI i poprawiono
 obsługę przerwanych żądań odtwarzania. Poniższe nagranie dokumentuje wcześniejszy
 interfejs. [Nowe funkcje i zakres ich weryfikacji](REVIEWED_PROMPT_EDITING.md)
-opisano oddzielnie; aktualne sprawdzenie interfejsu czeka na odblokowanie komputera.
+opisano oddzielnie. [Sprawdzenia z 11–12 grudnia](BROWSER_ACCEPTANCE.md) potwierdzają
+przegląd i zastosowanie polskiego polecenia, podmianę zdjęcia zachowaną po
+przebudowie narracji oraz odtwarzanie i pobieranie MP4. Po ręcznym przekazaniu
+obsługi importu w bibliotece było sześć plików; z nich przygotowano przez interfejs
+film z lektorem, muzyką i automatycznymi napisami. Samego wyboru plików nie
+obserwowano. Ten dodatkowy test używał angielskiego nagrania, nie polskiego eseju.
 
 **Wniosek:** można pokazać działające MVP. Nie należy deklarować pełnej obsługi
 dowolnych promptów ani automatycznego przygotowania filmu bez kontroli zdjęć.
@@ -70,25 +75,31 @@ w tym pokazie, z jego oryginalnym dźwiękiem.
 Rozdzielczość nagrania: 1440 × 1080; interfejs zajmuje
 1440 × 900, a pozostałe miejsce przeznaczono na objaśnienia.
 
-## Ograniczenia i pozostałe sprawdzenia
+## Ograniczenia nagrania z 3 grudnia i późniejsze sprawdzenia
 
 - Podczas szybkiej zmiany stylu i pozycji podglądu pojawił się komunikat
   **Preview playback was blocked**. Po ponowieniu odtwarzania podgląd działał.
-  Komunikatu nie usunięto z nagrania. Trzeba dopracować i ponownie sprawdzić
-  obsługę odtwarzania oraz zmian ustawień.
+  Komunikatu nie usunięto z nagrania. Później poprawiono obsługę przerwanych żądań
+  odtwarzania; 11 grudnia odtwarzanie, przewijanie i zmiana stylu przeszły
+  sprawdzenie bez tego ostrzeżenia.
 - Przy przygotowaniu ręcznego importu narzędzie przeglądarki przestało odpowiadać.
   Po odzyskaniu połączenia udało się dokończyć eksport i odtworzyć wynik.
   Importu/podmiany zdjęcia oraz zapisania pobranego MP4 **nie zweryfikowano
   w tym przejściu przez interfejs**; widoczne były odnośniki do filmu i źródeł.
   To luka w dowodach, nie potwierdzona awaria tych funkcji aplikacji.
   Wcześniejsze testy API opisano w [NARRATED_STORIES.md](NARRATED_STORIES.md).
+  Późniejsze sprawdzenia potwierdziły podmianę zdjęcia, obecność nowych plików
+  po ręcznym przekazaniu importu oraz pobranie obu formatów MP4 ze zgodnymi
+  sumami kontrolnymi. Szczegóły i granice tych dowodów opisano powyżej.
 - Polski głos w pokazie pochodzi z lokalnego Pipera. W tej sesji nie sprawdzano
   płatnych usług ani publikacji na YouTube.
 - Przed użyciem zewnętrznym warto odsłuchać głos i muzykę, sprawdzić napisy,
   ilustracje oraz dołączyć informacje o ich autorach i licencjach.
-- Kolejny krok funkcjonalny: elastyczniejsze rozumienie promptów z podglądem
-  proponowanych zmian, następnie lepszy dobór zdjęć. Dla interfejsu: dokończenie
-  sprawdzenia importu i pobierania pliku oraz poprawa zachowania odtwarzacza.
+- Podgląd proponowanych zmian już dodano i sprawdzono. Nadal potrzebne są
+  rzeczywiste próby OpenAI, ElevenLabs i publikacji na YouTube po skonfigurowaniu
+  kont. Automatyczny dobór zdjęć wymaga oceny redakcyjnej: w przeglądzie dziesięciu
+  kadrów 12 grudnia polskie napisy były czytelne, ale zdjęcie portalu Collegium
+  Maius nadal miało mało korzystny kadr. Ten przegląd nie obejmował odsłuchu.
 
 Surowe kadry, manifest nagrania i odczyt projektu zapisano w ignorowanym
 `.logs/end-user-demo-20261203/`. W tej sesji nie zmieniano kodu aplikacji;

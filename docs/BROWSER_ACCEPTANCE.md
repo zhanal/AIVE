@@ -1,4 +1,11 @@
-# Browser acceptance follow-up — 2026-12-11
+# Browser acceptance follow-up — 2026-12-11 and 2026-12-12
+
+Latest result: the six files present after the manual import handoff were used
+successfully in a four-scene, narrated landscape export on 12 December. The
+file-selection gesture itself was not observed. The earlier failed automation
+attempt below is retained as dated evidence, not a current empty-library state.
+
+## Browser checks on 2026-12-11
 
 This follow-up used the actual local interface and the existing separate
 **Prompt review — acceptance** project. The stakeholder Copernicus projects and
@@ -41,16 +48,65 @@ after a successful edit. It is not by itself proof that an unapplied proposal we
 stale. Use the completed operation's result to explain what happened to the user,
 while retaining server-side version checks to prevent overwrites.
 
+## Imported-media workflow on 2026-12-12
+
+After the manual handoff, **Browser acceptance — manual media** contained three
+10-second videos (landscape, portrait and square), one image, an 8-second music
+file, and an 11.053-second narration. All six were visible in the library. This
+confirms the resulting imported assets; it does not retroactively establish a
+successful automated file-choice action.
+
+Through the actual interface:
+
+1. Played the video and narration library previews; both advanced with loaded
+   data and no media error.
+2. Added the three videos and image to a four-scene sequence; selected **Fit all
+   scenes to narration / target** and **16:9 Landscape**.
+3. Selected the imported narration and background music, with music at 12%.
+   This fixture uses English speech; the separate Copernicus demo uses Polish.
+4. Ran **Transcribe narration**. Local faster-whisper produced four timed captions.
+5. Clicked **Render video**, waited for completion, and played the exported MP4
+   with audio enabled. Its playback advanced beyond five seconds without a
+   browser media error.
+6. Clicked **Download MP4** and verified the completed download against the export.
+
+Artifact evidence:
+
+- Project: `a054fb1531624687bdea33025b467d4d`.
+- Render job: `1d2a68c8e5fb4a13bbb6a34fe0ecdcad`.
+- MP4: **1920 × 1080, 30 fps, 332 frames, 11.066667 seconds, H.264/AAC**.
+  The audio lasts 11.053021 seconds; the video extends by less than one frame.
+  Full FFmpeg decoding with `-xerror` passed.
+- Four visual segments and four caption layers were rendered; audio was mixed
+  and compatible video segments were assembled using stream copy.
+- Browser-saved file: `Downloads/video-1d2a68c8e5fb4a13bbb6a34fe0ecdcad.mp4`,
+  **449,141 bytes**, SHA-256
+  `be6972e007c6617c6ff34b11a053005c4bef08f4956584021def0f435f35c1b7`.
+- Detailed local evidence: `.logs/browser-import-acceptance-20261212/verification.json`.
+- The README command `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
+  .\scripts\Test-Backend.ps1` passed **68 tests in 51.13 seconds** using its
+  project-local temporary directory. No application code changes were needed for
+  this follow-up. The frontend suite was not rerun in this documentation update.
+
+## Copernicus visual review on 2026-12-12
+
+Sampled ten frames at 0, 5, 10, 15, 20, 30, 40, 50, 60 and 70 seconds from
+`storage/demos/copernicus/kopernik-demo-email.mp4` (73.9 seconds, 1280 × 720).
+The samples show readable Polish cinematic subtitles and all six illustrations.
+The Kraków illustration remains a narrow doorway view with large side bars and
+would benefit from editorial replacement. This sparse review does not establish
+frame-by-frame quality, historical accuracy, or exact audiovisual synchronization.
+The review session could not consume the returned audio, so no listening-quality
+judgment is claimed. The existing stakeholder film was not changed.
+
 ## Remaining acceptance work
 
-1. Manually import a new image, audio file and video using **Import media**, then
-   verify their library entries and previews. The prepared empty project avoids
-   modifying the demonstration projects. File-choice automation is the remaining
-   obstacle to this browser check; HTTP imports were verified separately.
-2. Configure and verify real OpenAI and ElevenLabs calls, then connect a YouTube
+1. Configure and verify real OpenAI and ElevenLabs calls, then connect a YouTube
    account and review an actual private test upload. These require the user's
    credentials/account access; see [INTEGRATIONS.md](INTEGRATIONS.md).
-3. Give the signed-in GitHub account repository write access or sign in with an
+2. Give the signed-in GitHub account repository write access or sign in with an
    account that has it, before pushing the local source commits.
+3. Listen to the Polish narration and music together, and review the historical
+   relevance and framing of the automatically suggested illustrations.
 
 This evidence does not establish completion of the full external-provider flow.

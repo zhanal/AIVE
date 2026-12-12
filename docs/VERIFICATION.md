@@ -263,3 +263,33 @@ after a passing production build/TypeScript and touched-file lint check.
 New-file import through the chooser still needs a manual check: automated file
 assignment failed before any upload, while the other browser actions succeeded.
 Live provider/account checks and GitHub write access remain outstanding.
+
+## Imported-media follow-up on 2026-12-12
+
+The manual-import project now contains three videos, one photo, narration and
+music. The file-choice gesture was not observed, so this is evidence of the
+result after the handoff rather than a successful automated chooser interaction.
+The subsequent browser workflow was exercised directly: library playback, adding
+four visual scenes, fitting them to narration, selecting imported audio, actual
+faster-whisper transcription, landscape rendering, playback and file download.
+
+The completed job `1d2a68c8e5fb4a13bbb6a34fe0ecdcad` produced a 1920 × 1080,
+30 fps H.264/AAC MP4 with 332 frames and four captions. Video duration is
+11.066667 seconds; audio duration is 11.053021 seconds. Full FFmpeg decoding
+passed and the browser-saved 449,141-byte file matches the stored export hash.
+Details: [BROWSER_ACCEPTANCE.md](BROWSER_ACCEPTANCE.md) and local evidence
+`.logs/browser-import-acceptance-20261212/verification.json`.
+
+The exact README Windows backend-test command passed **68 tests in 51.13 seconds**
+with project-local temporary files. No application code changed in this follow-up;
+the earlier frontend suite/build results were not rerun or relabeled as new runs.
+
+Ten sampled frames of the existing Copernicus email demo show readable Polish
+cinematic captions and six illustrations. The narrow Kraków doorway photograph
+still needs editorial review. This session could not listen to the audio and
+does not establish narration quality or music balance.
+
+Fresh configuration and repository permission checks still show unconfigured
+OpenAI/ElevenLabs/Google credentials, no connected YouTube account, and GitHub
+`push: false`. Live provider/account checks and the remote source push remain
+outstanding; the full goal is incomplete.
