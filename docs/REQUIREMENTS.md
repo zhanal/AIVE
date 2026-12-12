@@ -84,7 +84,7 @@ Current detailed evidence and limitations are in `VERIFICATION.md`.
 
 | Requirements | Current state |
 | --- | --- |
-| R01 | Local setup, dependency records, and checks verified; full-editor source saved as a local milestone; remote push awaits access. |
+| R01 | Local setup, dependency records and checks verified. Source pushed to zhanal/AIVE on the default codex/full-editor branch after matching the remote's SHA-256 format; all 15 existing commits and 95 current files were checked during conversion. Fresh source-only clone and clean working tree verified. See GIT_REPOSITORY.md for earlier commit IDs and the original metadata backup. |
 | R02 | Project create/read/edit and restart persistence tested; browser project creation/editing exercised. |
 | R03 | Actual video/image/audio HTTP imports verified. After the manual browser handoff, six imported assets were present and used through the UI for previews, sequencing, transcription, export and download on 12 December. The file-selection gesture itself was not observed. Manual library-photo replacement also survived narration rebuilding. See BROWSER_ACCEPTANCE.md. |
 | R04 | Credentials configured; real browser-triggered OpenAI script generation returned HTTP 429 on 12 December. The API dashboard displayed an add-credits prompt. Successful script generation remains pending. See LIVE_INTEGRATIONS.md. |

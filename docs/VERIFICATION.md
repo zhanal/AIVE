@@ -334,3 +334,15 @@ and the browser download matched the stored export hash. The caption-style chang
 reused all visual scenes and the mixed audio. See [BROWSER_ACCEPTANCE.md](BROWSER_ACCEPTANCE.md)
 for actual job IDs, sampled frames, audio-level measurements and limitations.
 This check required no application-code change, new paid request or YouTube upload.
+
+## GitHub source publication on 2026-12-12
+
+Manual device authorization completed as `zhanal`, with write access to the chosen
+`zhanal/AIVE` repository. The remote advertised SHA-256 while the old local checkout
+used SHA-1. Conversion in a separate repository preserved all 15 commits' metadata
+and parent order and all 95 current files' paths, modes and content. The compatible
+history pushed successfully; the local Git metadata was then switched with an
+intact ignored backup of the original. Git integrity and a fresh source-only clone
+passed. The default branch is `codex/full-editor`. [GIT_REPOSITORY.md](GIT_REPOSITORY.md)
+maps earlier commit IDs. This resolves the prior source-push gate; OpenAI success
+and YouTube custom-thumbnail acceptance remain separate incomplete live checks.

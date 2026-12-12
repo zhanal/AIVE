@@ -14,6 +14,9 @@ using **Terminal > New Terminal**.
 The project is a separate Git checkout. `origin` is the nickname for the GitHub
 repository at `https://github.com/zhanal/AIVE.git`, selected on 12 December 2026.
 The earlier destination is retained locally as `previous-origin` for reference.
+GitHub access and the first push succeeded after matching the remote's SHA-256
+format. See [GIT_REPOSITORY.md](GIT_REPOSITORY.md) for the preserved history,
+local recovery backup and mapping of earlier commit IDs.
 
 ```powershell
 git status

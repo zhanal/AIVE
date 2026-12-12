@@ -107,8 +107,9 @@ judgment is claimed. The existing stakeholder film was not changed.
    custom thumbnail acceptance remains outstanding. See the later
    [live checks on 12 December](LIVE_INTEGRATIONS.md) and
    [INTEGRATIONS.md](INTEGRATIONS.md).
-2. Give the signed-in GitHub account repository write access or sign in with an
-   account that has it, before pushing the local source commits.
+2. Keep the GitHub source current as acceptance work proceeds. CLI sign-in as
+   `zhanal`, source push and a fresh source-only clone now passed; see
+   [GIT_REPOSITORY.md](GIT_REPOSITORY.md).
 3. Listen to the Polish narration and music together, and review the historical
    relevance and framing of the automatically suggested illustrations.
 

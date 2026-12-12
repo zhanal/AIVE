@@ -7,6 +7,9 @@ channel. Built with Next.js, FastAPI, SQLite, FFmpeg, and a separate Python work
 No Docker or n8n is required.
 
 Repository: [zhanal/AIVE](https://github.com/zhanal/AIVE).
+The source is on the default `codex/full-editor` branch. See the
+[repository notes](docs/GIT_REPOSITORY.md) for the hash-format migration and earlier
+commit references.
 This checkout is still being verified. See the [requirements/evidence map](docs/REQUIREMENTS.md)
 for completion status; live AI and YouTube access require your own credentials.
 

@@ -13,7 +13,7 @@ remain in ignored local storage.
 | OpenAI script generation | A real request from the browser-created project failed with HTTP 429. No script was returned. | Resolve the rate/quota restriction using the API account's credits and limits. The HTTP status alone does not distinguish these causes. |
 | ElevenLabs voice discovery | Listing voices returned HTTP 401 with provider status missing_permissions. The user supplied a voice ID instead. | Voice-list access is optional when a voice ID is provided directly. |
 | ElevenLabs narration | The supplied library voice failed with HTTP 402. A subsequent user-approved standard-voice test with George succeeded: 8.081 seconds of Polish audio and four caption spans, decoded and played in the editor. | George is a temporary test voice retiring on 31 December 2026. Select a supported voice available to the account for continued use; review pronunciation and music balance with real content. |
-| GitHub CLI | The browser account is the intended new account, but the device-authorization button remained disabled. The CLI process subsequently ended with expired_token. | Start a fresh device authorization when the user can complete it, then recheck repository write permission. The expired code cannot be reused. |
+| GitHub CLI | The first code expired. A fresh manual authorization succeeded as zhanal, and write access to zhanal/AIVE was confirmed. Source push and fresh clone passed after matching its SHA-256 format. | Continue on the current default codex/full-editor branch; see GIT_REPOSITORY.md for history conversion and the backup. |
 
 ## Reproducible evidence
 
@@ -134,3 +134,12 @@ The latest read-only check still identified GitHub CLI as `s25717`, with
 `push: false` for both repositories. CLI authorization as an account that can
 write to `zhanal/AIVE` remains necessary. The previous device code expired and
 must not be reused.
+
+The subsequent fresh device authorization completed successfully as **zhanal**.
+Write permission was confirmed. The first push exposed an algorithm mismatch:
+local SHA-1 versus the remote's advertised SHA-256. A verified conversion preserved
+all 15 commits' metadata/order and all 95 current files, then pushed successfully.
+The same checkout now uses SHA-256, tracks the remote branch, and keeps its original
+metadata backup. A fresh source-only clone matched the pushed tree. See
+[GIT_REPOSITORY.md](GIT_REPOSITORY.md). Earlier failed-access observations above
+remain historical, not the current account state.
