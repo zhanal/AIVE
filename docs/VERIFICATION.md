@@ -293,3 +293,19 @@ Fresh configuration and repository permission checks still show unconfigured
 OpenAI/ElevenLabs/Google credentials, no connected YouTube account, and GitHub
 `push: false`. Live provider/account checks and the remote source push remain
 outstanding; the full goal is incomplete.
+
+## Configured provider and private-upload checks on 2026-12-12
+
+[LIVE_INTEGRATIONS.md](LIVE_INTEGRATIONS.md) supersedes the earlier missing-key and
+unconnected-YouTube status. The OAuth flow connected a real channel. The editor
+uploaded the technical fixture privately; a separate authenticated read confirmed
+the title, description, private status and successful video processing. YouTube
+rejected the optional custom thumbnail, and the app retained the video result
+with an explicit warning.
+
+Real OpenAI script generation failed with HTTP 429. Real ElevenLabs Polish speech
+generation failed with HTTP 402 using the user-provided voice ID. These are failed
+live checks, not successful AI generation. New safe error messages explain quota,
+rate and payment/plan restrictions without copying private provider responses.
+GitHub device login still needs completion. Account restrictions and successful
+AI/thumbnail checks remain open, so the full goal is not complete.

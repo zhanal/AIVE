@@ -23,6 +23,7 @@ for completion status; live AI and YouTube access require your own credentials.
 - [Stage 1: understand the setup](docs/STAGE_1.md)
 - [Use the editor](docs/USER_GUIDE.md)
 - [Configure AI and YouTube](docs/INTEGRATIONS.md)
+- [Live provider checks and remaining account requirements](docs/LIVE_INTEGRATIONS.md)
 - [Learning path for a junior developer](docs/LEARNING_PATH.md)
 - [Function-by-function time and space complexity](docs/COMPLEXITY.md)
 - [Architecture and recovery](docs/ARCHITECTURE.md)

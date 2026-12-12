@@ -101,9 +101,11 @@ judgment is claimed. The existing stakeholder film was not changed.
 
 ## Remaining acceptance work
 
-1. Configure and verify real OpenAI and ElevenLabs calls, then connect a YouTube
-   account and review an actual private test upload. These require the user's
-   credentials/account access; see [INTEGRATIONS.md](INTEGRATIONS.md).
+1. Complete successful OpenAI and ElevenLabs generation after resolving the live
+   HTTP 429 and 402 responses. OAuth and a private YouTube upload now passed;
+   custom thumbnail acceptance remains outstanding. See the later
+   [live checks on 12 December](LIVE_INTEGRATIONS.md) and
+   [INTEGRATIONS.md](INTEGRATIONS.md).
 2. Give the signed-in GitHub account repository write access or sign in with an
    account that has it, before pushing the local source commits.
 3. Listen to the Polish narration and music together, and review the historical

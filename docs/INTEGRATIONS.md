@@ -185,6 +185,8 @@ metadata to YouTube; connecting the account alone does not upload anything.
 | OpenAI 401/403 | Correct key/project, Responses permission, and model access. |
 | OpenAI 429 | Account quota/credits and rate limits; do not repeatedly retry blindly. |
 | ElevenLabs 401/403 | Valid key, text-to-speech permission, selected voice access, and any key restrictions. |
+| ElevenLabs voice listing says missing_permissions | Supply a voice ID directly; listing voices is not required for narration when the ID is known. |
+| ElevenLabs 402 | Review API credits, subscription, and the selected voice's plan eligibility before retrying. |
 | Google client file missing/invalid | Exact default filename, real downloaded JSON, and Desktop application type. |
 | Google access denied | Correct test-user account, consent, and any organization policy. |
 | OAuth callback fails | API running on `127.0.0.1:8000`; start a fresh connection from the editor. |
@@ -192,3 +194,7 @@ metadata to YouTube; connecting the account alone does not upload anything.
 
 For help, share only the service name and redacted error message. Do not share
 API keys, the JSON file, or the OAuth callback URL containing an authorization code.
+
+Real account checks and the private-upload result from 12 December are recorded
+in [LIVE_INTEGRATIONS.md](LIVE_INTEGRATIONS.md). A configured key is not proof of
+available credits, voice eligibility, or a successful generation request.

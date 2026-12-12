@@ -7,6 +7,7 @@ import re
 from pydantic import Field
 
 from .prompt_edits import apply_prompt, normalized
+from .provider_errors import openai_error_message
 from .schemas import StrictModel
 
 
@@ -67,7 +68,7 @@ def interpret_with_openai(project, assets, prompt):
                    {"role": "user", "content": json.dumps(context, ensure_ascii=False)}],
             text_format=ProposedCommands, max_output_tokens=1600, store=False)
     except Exception as error:
-        raise ValueError("OpenAI could not prepare an edit plan. Check the key, model, quota and connection, or use Local commands.") from error
+        raise ValueError(openai_error_message(error, "edit planning") + " You can use Local commands instead.") from error
     finally:
         client.close()
     if response.status != "completed" or response.output_parsed is None:

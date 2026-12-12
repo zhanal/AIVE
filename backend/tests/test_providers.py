@@ -75,6 +75,53 @@ def test_missing_api_keys_are_actionable(monkeypatch, tmp_path):
         providers.synthesize("words", "voice", tmp_path / "output.mp3", 1000)
 
 
+@pytest.mark.parametrize("code, expected", [
+    ("credit_balance_exhausted", "credits are exhausted"),
+    ("project_spend_limit_exceeded", "project spending limit"),
+    ("rate_limit_exceeded", "temporarily rate-limited"),
+    ("private-unknown-code", "rate or quota limit"),
+])
+def test_openai_failures_explain_recovery_without_leaking_or_retrying(monkeypatch, code, expected):
+    from openai import RateLimitError
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    calls, closed = [], []
+
+    def parse(**kwargs):
+        calls.append(kwargs)
+        raise RateLimitError("private-response-marker", response=httpx.Response(
+            429, request=httpx.Request("POST", "https://api.openai.com/v1/responses")),
+            body={"code": code, "message": "private-response-marker"})
+
+    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: SimpleNamespace(
+        responses=SimpleNamespace(parse=parse), close=lambda: closed.append(True)))
+    with pytest.raises(ValueError) as caught:
+        providers.generate_script("A test film", "pl", 15)
+    message = str(caught.value)
+    assert expected in message and "HTTP 429" in message
+    assert "private-response-marker" not in message and "private-unknown-code" not in message
+    assert len(calls) == 1 and closed == [True]
+
+
+def test_elevenlabs_payment_failure_preserves_no_audio_and_does_not_retry(tmp_path, monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
+    client_type = httpx.Client
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(402, json={"detail": {"message": "private-response-marker"}})
+
+    monkeypatch.setattr(providers.httpx, "Client", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(handler), **kwargs))
+    output = tmp_path / "voice.mp3"
+    with pytest.raises(ValueError) as caught:
+        providers.synthesize("Krótki test.", "voice-id", output, 1000)
+    assert "HTTP 402" in str(caught.value) and "selected voice" in str(caught.value)
+    assert "private-response-marker" not in str(caught.value)
+    assert len(requests) == 1 and not output.exists()
+
+
 @pytest.mark.media
 def test_transcription_decodes_samples_with_ffmpeg_instead_of_pyav(tmp_path, monkeypatch):
     import numpy as np

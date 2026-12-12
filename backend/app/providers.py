@@ -12,6 +12,7 @@ import httpx
 
 from .config import Settings
 from .media import CancelledError, input_options, run_ffmpeg
+from .provider_errors import elevenlabs_error_message, openai_error_message
 from .schemas import GeneratedScript
 
 
@@ -34,8 +35,7 @@ def generate_script(topic: str, language: str, seconds: float) -> dict:
         )
     except Exception as error:
         # SDK exceptions may contain request details. Expose only a safe summary.
-        status = getattr(error, "status_code", None)
-        raise ValueError(f"OpenAI script generation failed{f' (HTTP {status})' if status else ''}. Check the key, model access, quota, and network before retrying.") from error
+        raise ValueError(openai_error_message(error, "script generation")) from error
     finally:
         client.close()
     if response.status != "completed" or response.output_parsed is None:
@@ -88,8 +88,7 @@ def synthesize(script: str, voice_id: str, output: Path, max_bytes: int) -> list
             response.raise_for_status()
             payload = response.json()
     except (httpx.HTTPError, ValueError) as error:
-        status = getattr(getattr(error, "response", None), "status_code", None)
-        raise ValueError(f"ElevenLabs narration failed{f' (HTTP {status})' if status else ''}. Check your key, voice access, quota, and network before retrying.") from error
+        raise ValueError(elevenlabs_error_message(error)) from error
     try:
         audio = base64.b64decode(payload["audio_base64"], validate=True)
     except (KeyError, ValueError, TypeError) as error:
