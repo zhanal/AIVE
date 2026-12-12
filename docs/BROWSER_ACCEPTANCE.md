@@ -101,8 +101,9 @@ judgment is claimed. The existing stakeholder film was not changed.
 
 ## Remaining acceptance work
 
-1. Complete successful OpenAI and ElevenLabs generation after resolving the live
-   HTTP 429 and 402 responses. OAuth and a private YouTube upload now passed;
+1. Complete successful OpenAI generation after resolving the live HTTP 429.
+   ElevenLabs generation with the standard George voice now passed, including the
+   complete film check below. OAuth and a private YouTube upload also passed;
    custom thumbnail acceptance remains outstanding. See the later
    [live checks on 12 December](LIVE_INTEGRATIONS.md) and
    [INTEGRATIONS.md](INTEGRATIONS.md).
@@ -112,3 +113,52 @@ judgment is claimed. The existing stakeholder film was not changed.
    relevance and framing of the automatically suggested illustrations.
 
 This evidence does not establish completion of the full external-provider flow.
+
+## Real ElevenLabs narration in a complete film on 2026-12-12
+
+The **ElevenLabs — standard voice check** project now contains the successful
+8.080544-second Polish narration from the earlier live request, three photographs
+and original ambient music. For this integration check, three existing Commons
+assets were copied locally into the isolated project with their source/license
+metadata. This was preparation using application helpers, not a new browser import
+or fresh online image match. The existing Copernicus stakeholder demos were not
+edited. The short script describes the editor and is not a Copernicus biography.
+
+The actual browser workflow then:
+
+1. Added all three library photos to the sequence and selected **Fit all scenes
+   to narration / target** with **16:9 Landscape** output.
+2. Generated original ambient music and reviewed the Polish prompt
+   `Przybliż scenę 1; Oddal scenę 2; Muzyka 8%; Napisy filmowe`.
+   Before application, music remained at 12% and captions were classic. After
+   **Apply reviewed edits**, music was 8%, scene effects were saved, and cinematic
+   captions were selected.
+3. Rendered the cinematic MP4, played it through to `ended: true` at 8.1 seconds,
+   with audio unmuted and no media error, and downloaded it through **Download MP4**.
+4. Changed only the caption style to classic and rendered again. All three visual
+   scenes and the mixed audio were reused; only the three caption layers were
+   rendered. Browser playback advanced beyond 3.6 seconds without a media error.
+
+Both outputs are **1920 × 1080, 30 fps, 243 frames, H.264/AAC**. Video lasts
+8.1 seconds and audio 8.080542 seconds, covering the source narration within one
+video frame. Both passed full FFmpeg decoding with `-xerror`.
+
+| Style | Render job | File size | Cache result |
+| --- | --- | --- | --- |
+| Cinematic | `18916d196bdd4b8aa647f6d95e91a7d5` | 5,625,619 bytes | 3 visuals and 3 caption layers rendered; audio mixed |
+| Classic | `b997f5013b594885aac65cf94357dc68` | 6,017,379 bytes | 3 visuals and audio reused; 3 caption layers rendered |
+
+The cinematic browser download matched the stored export's SHA-256:
+`22502ed7252d55eceaff5543ef424c5c70ab6793d6f6275dd4adcf6c18ee5b20`.
+Three sampled frames show the three photos and readable Polish text in both styles.
+Measured mean source levels were -23.4 dBFS for narration and -50.6 dBFS for music
+at 8%; the export peak was -9.1 dBFS. These checks do not replace listening to
+pronunciation, transitions and music balance.
+
+Listening/viewing copies and adjacent image credits:
+`storage/demos/integrations/elevenlabs-pl-film-cinematic.mp4` and
+`storage/demos/integrations/elevenlabs-pl-film-classic.mp4`.
+Detailed evidence and sampled frames:
+`.logs/live-integrations-20261212/voice-film/verification.json`.
+No additional speech-generation request, YouTube upload or source-code change was
+needed for this workflow. The previous **80-test** backend result remains unchanged.

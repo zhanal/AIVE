@@ -112,3 +112,11 @@ billing and YouTube thumbnail eligibility.
 Validation after the recovery changes: **80 backend tests passed in 52.96 seconds**.
 The successful ElevenLabs call and browser playback are separate live evidence;
 the automated suite uses mocked provider responses and spends no API credits.
+
+The saved narration was subsequently used through the browser to export a
+three-photo film with original ambient music at 8%, reviewed Polish motion/style
+commands, and cinematic/classic captions. Both 8.1-second landscape MP4s passed
+full decoding; cinematic browser playback finished and its download hash matched.
+The second export reused every visual scene and the audio mix. No new ElevenLabs
+request was made. See [the complete film check](BROWSER_ACCEPTANCE.md#real-elevenlabs-narration-in-a-complete-film-on-2026-12-12)
+for the preparation boundaries, job IDs, dimensions, frame review and audio levels.

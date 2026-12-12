@@ -323,3 +323,14 @@ The documented Windows backend suite passed **80 tests in 52.96 seconds** outsid
 the execution sandbox. Its initial sandboxed run stalled at the first health test;
 a bounded single-test diagnostic exited without a result. Only the identified test
 processes were stopped before the successful run. No frontend code changed.
+
+## Complete film with the saved ElevenLabs narration on 2026-12-12
+
+The browser assembled three prepared Commons images, fitted them to the live
+Polish narration, added original ambient music, and reviewed/applied Polish prompt
+edits. Cinematic and classic caption exports both passed full decoding at
+1920 × 1080 / 30 fps / 8.1 seconds. Cinematic playback finished with audio enabled,
+and the browser download matched the stored export hash. The caption-style change
+reused all visual scenes and the mixed audio. See [BROWSER_ACCEPTANCE.md](BROWSER_ACCEPTANCE.md)
+for actual job IDs, sampled frames, audio-level measurements and limitations.
+This check required no application-code change, new paid request or YouTube upload.
