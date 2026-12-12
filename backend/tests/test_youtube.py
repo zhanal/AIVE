@@ -90,7 +90,18 @@ def test_upload_cancellation_keeps_session_and_rejects_untrusted_address(tmp_pat
     assert receipt.exists()
 
 
-def test_video_id_is_kept_when_thumbnail_fails(tmp_path, monkeypatch):
+@pytest.mark.parametrize("status, body, expected_reason, expected_message", [
+    (200, {"items": []}, None, None),
+    (403, {"error": {"message": "private-marker", "errors": [{"reason": "forbidden"}]}}, "forbidden", "custom-thumbnail eligibility"),
+    (400, {"error": {"errors": [{"reason": "invalidImage"}]}}, "invalidImage", "Choose another JPEG or PNG"),
+    (429, {"error": {"errors": [{"reason": "uploadRateLimitExceeded"}]}}, "uploadRateLimitExceeded", "Wait before retrying"),
+    (403, {"error": {"errors": [{"reason": "private-marker"}]}}, None, "channel's eligibility"),
+    (403, {"error": {"errors": [{"reason": ["private-marker"]}]}}, None, "channel's eligibility"),
+    (403, {"error": "private-marker"}, None, "channel's eligibility"),
+    (503, b"private-marker", None, "channel's eligibility"),
+])
+def test_video_receipt_survives_thumbnail_outcome_without_reupload(
+        tmp_path, monkeypatch, status, body, expected_reason, expected_message):
     settings = Settings(tmp_path)
     settings.prepare()
     database = Database(settings.database)
@@ -105,12 +116,16 @@ def test_video_id_is_kept_when_thumbnail_fails(tmp_path, monkeypatch):
                            "assets": [{"id": "image", "path": "thumbnail.png", "kind": "image"}]}, command["request_id"])
     monkeypatch.setattr(youtube, "authorized_token", lambda _: ("test-token", "channel"))
     real_client = httpx.Client
+    calls = []
 
     def handler(request):
+        calls.append(request)
         assert request.headers["authorization"] == "Bearer test-token"
         if request.url.path.endswith("thumbnails/set"):
             assert database.job(job["id"])["result"]["video_id"] == "video_12345"
-            return httpx.Response(403, json={"error": "Thumbnail access not enabled"})
+            assert request.headers["content-type"] == "image/jpeg"
+            assert request.content.startswith(b"\xff\xd8")
+            return httpx.Response(status, content=body) if isinstance(body, bytes) else httpx.Response(status, json=body)
         if request.method == "POST":
             metadata = json.loads(request.content)
             assert metadata["snippet"]["title"] == "A test title"
@@ -122,6 +137,18 @@ def test_video_id_is_kept_when_thumbnail_fails(tmp_path, monkeypatch):
 
     monkeypatch.setattr(youtube.httpx, "Client", lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
     result = youtube.publish(settings, database, job, lambda *_: None, lambda: False)
-    assert result["video_id"] == "video_12345" and result["thumbnail_uploaded"] is False
-    assert "rejected the thumbnail" in result["warning"]
+    assert result["video_id"] == "video_12345" and result["thumbnail_uploaded"] is (status == 200)
+    if expected_message:
+        assert expected_message in result["warning"]
+        assert f"HTTP {status}" in result["warning"]
+        assert result["thumbnail_error"].get("reason") == expected_reason
+        assert result["thumbnail_error"]["http_status"] == status
+    else:
+        assert "warning" not in result and "thumbnail_error" not in result
+    assert "private-marker" not in json.dumps(result)
+    assert sum(request.url.path.endswith("thumbnails/set") for request in calls) == 1
+    calls.clear()
+    # An explicit repeat reuses the saved remote video instead of uploading again.
+    assert youtube.publish(settings, database, job, lambda *_: None, lambda: False) == result
+    assert len(calls) == 1 and calls[0].url.path.endswith("thumbnails/set")
     assert not list((tmp_path / "private").glob("thumbnail-*.jpg"))

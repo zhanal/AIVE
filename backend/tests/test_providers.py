@@ -118,6 +118,7 @@ def test_elevenlabs_payment_failure_preserves_no_audio_and_does_not_retry(tmp_pa
     with pytest.raises(ValueError) as caught:
         providers.synthesize("Krótki test.", "voice-id", output, 1000)
     assert "HTTP 402" in str(caught.value) and "selected voice" in str(caught.value)
+    assert "Free plan, even with credits remaining" in str(caught.value)
     assert "private-response-marker" not in str(caught.value)
     assert len(requests) == 1 and not output.exists()
 

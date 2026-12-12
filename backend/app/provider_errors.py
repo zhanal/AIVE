@@ -32,7 +32,7 @@ def elevenlabs_error_message(error: Exception) -> str:
     status = getattr(getattr(error, "response", None), "status_code", None)
     status = status if type(status) is int and 100 <= status <= 599 else None
     if status == 402:
-        explanation = "ElevenLabs requires payment or an eligible plan for this request. Check API credits and whether the selected voice is included in your plan before retrying."
+        explanation = "ElevenLabs requires payment or an eligible plan for this request. Check API credits and the selected voice's eligibility. Voice Library voices cannot be used through the API on the Free plan, even with credits remaining. Choose an eligible voice or review your subscription before retrying."
     elif status in (401, 403):
         explanation = "Check the ElevenLabs API key, text-to-speech permission, and access to the selected voice."
     elif status == 429:

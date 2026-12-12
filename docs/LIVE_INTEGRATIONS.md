@@ -12,8 +12,8 @@ remain in ignored local storage.
 | Custom thumbnail | YouTube rejected the selected test thumbnail. The job retained the uploaded video and showed a warning. | A successful thumbnail still needs verification with an eligible channel; the underlying rejection reason was not retained by this run. |
 | OpenAI script generation | A real request from the browser-created project failed with HTTP 429. No script was returned. | Resolve the rate/quota restriction using the API account's credits and limits. The HTTP status alone does not distinguish these causes. |
 | ElevenLabs voice discovery | Listing voices returned HTTP 401 with provider status missing_permissions. The user supplied a voice ID instead. | Voice-list access is optional when a voice ID is provided directly. |
-| ElevenLabs narration | A real Polish test sentence with the supplied voice failed with HTTP 402. No narration file was produced. | Check API credits, subscription and whether the voice is available under that plan. Successful speech/timing remains unverified. |
-| GitHub CLI | The browser account is the intended new account, but the device-authorization button remained disabled. The CLI login had not completed at the time of this check. | Complete device authorization and then recheck repository write permission. |
+| ElevenLabs narration | The supplied library voice failed with HTTP 402. A subsequent user-approved standard-voice test with George succeeded: 8.081 seconds of Polish audio and four caption spans, decoded and played in the editor. | George is a temporary test voice retiring on 31 December 2026. Select a supported voice available to the account for continued use; review pronunciation and music balance with real content. |
+| GitHub CLI | The browser account is the intended new account, but the device-authorization button remained disabled. The CLI process subsequently ended with expired_token. | Start a fresh device authorization when the user can complete it, then recheck repository write permission. The expired code cannot be reused. |
 
 ## Reproducible evidence
 
@@ -55,3 +55,60 @@ rerun during this follow-up. No additional paid request was made to retest the
 blocked accounts.
 
 See [INTEGRATIONS.md](INTEGRATIONS.md) for account setup and recovery steps.
+
+## Browser and read-only diagnosis follow-up
+
+The OpenAI API dashboard displayed an add-credits prompt. This supports a billing
+explanation for the failed request, but the original HTTP 429 body was not retained,
+so its exact error code remains unknown.
+
+ElevenLabs displayed Free with 10,000 credits remaining. Its current
+[API pricing FAQ](https://elevenlabs.io/pricing/api) explicitly excludes Voice
+Library voices from API use on Free. This is a likely explanation for the selected
+library voice's HTTP 402, not a recovered error message from the failed request.
+Read-only GET checks of the selected voice and user subscription both returned
+HTTP 401 / missing_permissions on 12 December. The configured key cannot confirm
+those details. Neither check generated audio or spent generation credits. Safe
+results are in the ignored local file
+`.logs/live-integrations-20261212/elevenlabs-readonly-diagnostics.json`.
+
+The editor now includes the Free-plan/Voice Library distinction in HTTP 402
+guidance. It keeps numeric thumbnail HTTP status and allowlisted YouTube failure
+reasons, with guidance for eligibility, invalid images, limits and temporary
+service failures. Arbitrary response messages and unknown reason strings are
+excluded. Contract tests exercise a successful thumbnail, known and malformed
+errors, retained video receipts, JPEG upload, and a worker-level repeat that performs
+only the thumbnail request. The API still rejects a new publishing job for an export
+with a remote video ID; completed-upload thumbnail repair uses YouTube Studio.
+This does not turn the earlier rejected live thumbnail
+into a successful check; its original reason remains unknown.
+
+## Successful standard-voice check
+
+After the user explicitly chose to test an eligible standard voice, the real
+worker generated a 106-character Polish test sentence with George
+(`JBFqnCBsd6RMkjVDRZzb`) and `eleven_multilingual_v2`. The request was submitted
+through the local API, not the browser's Generate narration button. The job
+completed with `cached: false` and applied its audio and four caption spans to
+the new **ElevenLabs — standard voice check** project.
+
+- Job `8dd4f3c3e942443c8f195eca5a26fe26` completed successfully.
+- MP3: 44.1 kHz, mono, 130,446 bytes, 8.080544 seconds.
+- Caption text matches the input script; spans are ordered and within the audio
+  duration to millisecond rounding. Full FFmpeg decoding passed.
+- The browser displayed the selected narration and all four captions. Playback
+  advanced to 7.859944 seconds with audio unmuted and no media error. This verifies
+  playback, not a human listening assessment of Polish pronunciation.
+- Safe evidence: `.logs/live-integrations-20261212/standard-voice-verification.json`.
+  Listening copy: `storage/demos/integrations/elevenlabs-george-pl.mp3`.
+
+George is the temporary local default for testing. The provider's
+[Default voice notice](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices)
+says these voices expire on **31 December 2026**; the replacement Infinity voices
+are Voice Library voices, so API plan eligibility still matters. This success does
+not establish access to the previously requested Robert voice or resolve OpenAI
+billing and YouTube thumbnail eligibility.
+
+Validation after the recovery changes: **80 backend tests passed in 52.96 seconds**.
+The successful ElevenLabs call and browser playback are separate live evidence;
+the automated suite uses mocked provider responses and spends no API credits.

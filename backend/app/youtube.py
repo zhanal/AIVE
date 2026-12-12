@@ -183,6 +183,44 @@ def upload_resumable(client: httpx.Client, video: Path, metadata: dict, receipt_
     return receipt
 
 
+def thumbnail_failure(response: httpx.Response) -> dict:
+    """Keep useful failure details without exposing arbitrary provider content."""
+    status = response.status_code
+    explanations = {
+        (403, "forbidden"): "Check this channel's custom-thumbnail eligibility and your access to this video in YouTube Studio.",
+        (400, "invalidImage"): "The thumbnail image was rejected. Choose another JPEG or PNG image.",
+        (400, "mediaBodyRequired"): "YouTube did not accept the image payload. Choose another thumbnail before retrying.",
+        (404, "videoNotFound"): "Check that the uploaded video still exists in the connected channel.",
+        (413, "uploadTooLarge"): "The thumbnail exceeds YouTube's upload limit. Choose a smaller image.",
+        (429, "uploadRateLimitExceeded"): "YouTube's thumbnail upload limit was reached. Wait before retrying.",
+        (503, "backendError"): "YouTube reported a temporary service failure. Try the thumbnail again later.",
+    }
+    reason = None
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    error = body.get("error") if isinstance(body, dict) else None
+    errors = error.get("errors") if isinstance(error, dict) else None
+    if isinstance(errors, list):
+        for item in errors:
+            candidate = item.get("reason") if isinstance(item, dict) else None
+            if isinstance(candidate, str) and (status, candidate) in explanations:
+                reason = candidate
+                break
+    explanation = explanations.get((status, reason))
+    if explanation is None:
+        explanation = "Check the thumbnail and this channel's eligibility in YouTube Studio after video processing completes."
+    details = {"http_status": status}
+    if reason:
+        details["reason"] = reason
+    return {
+        "thumbnail_uploaded": False,
+        "thumbnail_error": details,
+        "warning": f"The video uploaded, but YouTube rejected the thumbnail (HTTP {status}). {explanation} No automatic retry was made.",
+    }
+
+
 def publish(settings: Settings, database: Database, job: dict, progress, cancelled) -> dict:
     command = job["payload"]["command"]
     token, channel_id = authorized_token(settings)
@@ -212,12 +250,13 @@ def publish(settings: Settings, database: Database, job: dict, progress, cancell
                                            headers={"Content-Type": "image/jpeg"}, content=path.read_bytes())
                     result["thumbnail_uploaded"] = response.is_success
                     if not response.is_success:
-                        result["warning"] = "The video uploaded, but YouTube rejected the thumbnail. Set it in YouTube Studio after video processing completes."
+                        result.update(thumbnail_failure(response))
                 finally:
                     path.unlink(missing_ok=True)
             return result
     except httpx.HTTPError as error:
         checkpoint = database.job(job["id"])["result"]
         if checkpoint.get("video_id"):
-            return {**checkpoint, "warning": "The video uploaded. Thumbnail processing failed; set it in YouTube Studio."}
+            return {**checkpoint, "thumbnail_uploaded": False,
+                    "warning": "The video uploaded. The thumbnail request failed over the network; check it in YouTube Studio before retrying. No automatic retry was made."}
         raise ValueError("YouTube could not complete the network request. The upload session was saved; retry with the same settings to resume it.") from error

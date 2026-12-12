@@ -309,3 +309,17 @@ live checks, not successful AI generation. New safe error messages explain quota
 rate and payment/plan restrictions without copying private provider responses.
 GitHub device login still needs completion. Account restrictions and successful
 AI/thumbnail checks remain open, so the full goal is not complete.
+
+## Voice eligibility and thumbnail recovery on 2026-12-12
+
+The provider recovery changes explain the ElevenLabs Free-plan/Voice Library API
+restriction and retain safe YouTube thumbnail status/reason details. Eight upload
+contract cases check successful JPEG submission, rejected and malformed responses,
+private-response redaction, retained video receipts, and worker-level repetition
+without another video upload. The public API continues to prevent republishing an
+export with a remote video ID; completed-upload thumbnail repair uses Studio.
+
+The documented Windows backend suite passed **80 tests in 52.96 seconds** outside
+the execution sandbox. Its initial sandboxed run stalled at the first health test;
+a bounded single-test diagnostic exited without a result. Only the identified test
+processes were stopped before the successful run. No frontend code changed.

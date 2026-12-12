@@ -71,7 +71,10 @@ References: [API quickstart](https://developers.openai.com/api/docs/quickstart),
    Paste it into `ELEVENLABS_API_KEY` in `backend/.env`.
 2. Open **My Voices**, choose a voice available to your account, and use its
    three-dot menu → **Copy voice ID**. If choosing from the Voice Library, first
-   add the voice to your account. Use a voice you have permission to use.
+   add the voice to your account. Use a voice you have permission to use. Check
+   **API** eligibility as well as website playback: the Free plan does not permit
+   Voice Library voices through the API, even when credits remain. Choose a voice
+   eligible for your plan or review the subscription before generating narration.
 3. Paste the ID into `ELEVENLABS_VOICE_ID`. The app also accepts it in the workspace.
    Keep `ELEVENLABS_MODEL=eleven_multilingual_v2` for the first check.
 4. Restart the API and worker. Review the script and click **Generate narration**.
@@ -82,8 +85,16 @@ model reuses the saved result when its file still exists. A changed script needs
 new narration; changing text alone does not modify existing audio. A paid request
 already in flight may finish after cancellation; the result is kept locally.
 
+The current checkout uses George as a **temporary tested default**. ElevenLabs
+[retires its older Default voices on 31 December 2026](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices).
+Do not treat that choice as a permanent Free-plan solution. Before the retirement,
+select a supported voice with API access under your account's plan and update the
+voice ID; existing saved audio does not need regeneration merely because the
+provider retires its source voice.
+
 References: [API keys and quotas](https://elevenlabs.io/docs/overview/administration/workspaces/api-keys),
 [copy a voice ID](https://elevenlabs.io/docs/help-center/technical/how-do-i-find-the-voice-id-of-my-voices-via-the-website-and-api),
+[API plan eligibility](https://elevenlabs.io/pricing/api) (checked 12 December 2026),
 [text-to-speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps).
 
 ## Local faster-whisper captions
@@ -149,8 +160,14 @@ is queried for accepted bytes, preventing duplicate chunks. A saved final video
 ID prevents another upload of that export. If a session expires or the result is
 uncertain, inspect your channel before creating a replacement export/upload.
 Thumbnail failure does not hide a successful video upload: the job keeps its link
-and reports a warning. Custom thumbnails depend on your channel's eligibility and
-video type.
+and reports a warning with the HTTP status and a recognized reason, when available.
+Permission failures point to channel/video eligibility, image failures to choosing
+another image, and rate limits to waiting. Unknown provider content is not shown.
+Once an export has a remote video ID, the API prevents another publishing job for
+it. Set a rejected thumbnail in YouTube Studio after resolving the reported issue.
+The worker's saved receipt also protects against duplicate video uploads during
+recovery. No automatic retry occurs. Custom thumbnails depend on your channel's
+eligibility and video type.
 
 Google account consent, quota, organizational restrictions, test-user setup, and
 channel eligibility must be verified using your own account. Mock tests cannot
@@ -186,7 +203,7 @@ metadata to YouTube; connecting the account alone does not upload anything.
 | OpenAI 429 | Account quota/credits and rate limits; do not repeatedly retry blindly. |
 | ElevenLabs 401/403 | Valid key, text-to-speech permission, selected voice access, and any key restrictions. |
 | ElevenLabs voice listing says missing_permissions | Supply a voice ID directly; listing voices is not required for narration when the ID is known. |
-| ElevenLabs 402 | Review API credits, subscription, and the selected voice's plan eligibility before retrying. |
+| ElevenLabs 402 | Review API credits and voice eligibility. Free-plan credits do not grant API access to Voice Library voices; choose an eligible voice or review the plan. |
 | Google client file missing/invalid | Exact default filename, real downloaded JSON, and Desktop application type. |
 | Google access denied | Correct test-user account, consent, and any organization policy. |
 | OAuth callback fails | API running on `127.0.0.1:8000`; start a fresh connection from the editor. |
