@@ -41,10 +41,10 @@ export function MediaEditor({ assets, settings, update, upload, uploading }: {
       <div className="section-heading"><div><p className="eyebrow">01 / SOURCE MATERIAL</p><h2>Media library</h2></div><span className="pill">{assets.length} files</span></div>
       <label className="upload-zone">
         <span className="upload-symbol" aria-hidden="true">＋</span><strong>Bring your footage, photos, and sound</strong>
-        <span>MP4, MOV, MKV, WebM · JPG, PNG, WebP · MP3, WAV, M4A, AAC, FLAC, OGG</span>
+        <span>MP4, MOV, MKV, WebM · JPG, PNG, WebP, GIF · MP3, WAV, M4A, AAC, FLAC, OGG</span>
         <span>Up to 200 MB per file · 2 GB of source media per project</span>
         <input aria-label="Import media" type="file" multiple
-          accept=".mp4,.mov,.mkv,.webm,.jpg,.jpeg,.png,.webp,.mp3,.wav,.m4a,.aac,.flac,.ogg"
+          accept=".mp4,.mov,.mkv,.webm,.jpg,.jpeg,.png,.webp,.gif,image/webp,image/gif,.mp3,.wav,.m4a,.aac,.flac,.ogg"
           onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void upload(files); }} />
       </label>
       {uploading && <p role="status" className="notice">{uploading}</p>}

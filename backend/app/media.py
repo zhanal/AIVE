@@ -14,12 +14,15 @@ from PIL import Image, ImageOps
 
 from .config import Settings, binary
 
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm"}
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 ALLOWED_EXTENSIONS = IMAGE_EXTENSIONS | VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 MEDIA_FORMATS = "mov,matroska,mp3,wav,aac,flac,ogg,image2,jpeg_pipe,png_pipe,webp_pipe"
 CREATE_FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+MAX_ANIMATION_FRAMES = 10_000
+MAX_ANIMATION_PIXELS = 500_000_000
+MAX_ANIMATION_BYTES = 512 * 1024 * 1024
 
 
 class CancelledError(Exception):
@@ -54,7 +57,7 @@ def stream_duration(stream: dict, container_duration: float) -> float:
 def inspect_media(path: Path, settings: Settings) -> tuple[str, dict]:
     suffix = path.suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
-        raise ValueError("Unsupported format. Use MP4/MOV/MKV/WebM, JPG/PNG/WebP, or MP3/WAV/M4A/AAC/FLAC/OGG.")
+        raise ValueError("Unsupported format. Use MP4/MOV/MKV/WebM, JPG/PNG/WebP/GIF, or MP3/WAV/M4A/AAC/FLAC/OGG.")
     if suffix in IMAGE_EXTENSIONS:
         try:
             with warnings.catch_warnings():
@@ -63,10 +66,17 @@ def inspect_media(path: Path, settings: Settings) -> tuple[str, dict]:
                     width, height = image.size
                     if width * height > 20_000_000 or max(width, height) > 8000:
                         raise ValueError("Images must be at most 20 megapixels and 8000 pixels on either side.")
-                    if image.format not in {"JPEG", "PNG", "WEBP"} or getattr(image, "n_frames", 1) != 1:
-                        raise ValueError("Use a single-frame JPG, PNG, or WebP image.")
+                    frame_count = getattr(image, "n_frames", 1)
+                    animated = frame_count > 1
+                    if image.format not in {"JPEG", "PNG", "WEBP", "GIF"}:
+                        raise ValueError("Use a JPG, PNG, WebP, or GIF image.")
+                    if animated and image.format not in {"WEBP", "GIF"}:
+                        raise ValueError("Use GIF or WebP for animated images.")
+                    if frame_count > MAX_ANIMATION_FRAMES:
+                        raise ValueError("Animations must contain at most 10,000 frames.")
                     image.verify()
-            return "image", {"width": width, "height": height, "duration": None, "has_audio": False}
+            return "image", {"width": width, "height": height, "duration": None, "has_audio": False,
+                             "animated": animated, "frame_count": frame_count}
         except (OSError, Image.DecompressionBombWarning, Image.DecompressionBombError) as error:
             raise ValueError("This image is corrupt or too large.") from error
     details = probe(path)
@@ -99,6 +109,65 @@ def inspect_media(path: Path, settings: Settings) -> tuple[str, dict]:
 def normalized_image(source: Path, target: Path) -> None:
     with Image.open(source) as image:
         ImageOps.exif_transpose(image).convert("RGB").save(target, format="PNG")
+
+
+def normalized_animation(source: Path, directory: Path, duration: float,
+                         cancelled: Callable[[], bool]) -> Path:
+    """Decode one cycle; the manifest contains only generated names and options."""
+    schedule = []
+    elapsed = pixels = size = 0
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(source) as image:
+                frame_count = getattr(image, "n_frames", 1)
+                if frame_count > MAX_ANIMATION_FRAMES:
+                    raise ValueError("Animations must contain at most 10,000 frames.")
+                for index in range(frame_count):
+                    if cancelled():
+                        raise CancelledError("Animation preparation cancelled.")
+                    image.seek(index)
+                    image.load()  # WebP publishes its frame duration after loading.
+                    pixels += image.width * image.height
+                    if pixels > MAX_ANIMATION_PIXELS:
+                        raise ValueError("This animation is too large to prepare. Reduce its dimensions or frame count.")
+                    try:
+                        delay = float(image.info.get("duration", 100)) / 1000
+                    except (TypeError, ValueError):
+                        delay = 0.1
+                    if not math.isfinite(delay) or delay <= 0:
+                        delay = 0.1
+                    delay = max(0.01, delay)
+                    filename = f"frame-{index:05d}.png"
+                    path = directory / filename
+                    ImageOps.exif_transpose(image).convert("RGBA").save(path, format="PNG")
+                    size += path.stat().st_size
+                    if size > MAX_ANIMATION_BYTES:
+                        raise ValueError("This animation needs too much temporary storage. Reduce its size or frame count.")
+                    schedule.append((filename, delay))
+                    elapsed += delay
+                    if elapsed >= duration:
+                        break
+    except (OSError, EOFError, Image.DecompressionBombWarning, Image.DecompressionBombError) as error:
+        raise ValueError("This animation is corrupt or too large.") from error
+    if not schedule:
+        raise ValueError("This animation contains no readable frames.")
+    manifest = directory / "animation.ffconcat"
+    remaining = duration
+    with manifest.open("w", encoding="ascii") as output:
+        output.write("ffconcat version 1.0\n")
+        while remaining > 1e-8:
+            for filename, delay in schedule:
+                if cancelled():
+                    raise CancelledError("Animation preparation cancelled.")
+                segment = min(delay, remaining)
+                output.write(f"file '{filename}'\noption framerate 1000\nduration {segment:.9f}\n")
+                remaining -= segment
+                if remaining <= 1e-8:
+                    break
+        # Timestamp the final image through the scene end; output is frame-limited.
+        output.write(f"file '{filename}'\noption framerate 1000\n")
+    return manifest
 
 
 def run_ffmpeg(arguments: list[str], work: Path, log_name: str, *,

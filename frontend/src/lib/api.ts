@@ -25,7 +25,7 @@ export type Project = {
 };
 export type Asset = {
   id: string; name: string; kind: "video" | "image" | "audio"; size: number;
-  metadata: { duration?: number; audio_duration?: number; width?: number; height?: number; has_audio?: boolean; captions?: Caption[];
+  metadata: { duration?: number; audio_duration?: number; width?: number; height?: number; has_audio?: boolean; captions?: Caption[]; animated?: boolean; frame_count?: number;
     commons?: { title: string; artist: string; license: string; page_url: string }; segmented_narration?: boolean };
 };
 export type Command = {

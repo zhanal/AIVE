@@ -60,7 +60,7 @@ export function ConnectionCheck() {
           {status === "connected"
             ? "The frontend and backend can communicate. Your foundation is working."
             : status === "unavailable"
-              ? "Start the backend using the README instructions, then try again."
+              ? "Run scripts/Start-Backend.ps1 from the project root, then try again."
               : "Start both development servers, then check the connection."}
         </p>
       </div>

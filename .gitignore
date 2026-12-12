@@ -30,3 +30,10 @@ storage/*
 # Operating system files
 Thumbs.db
 .DS_Store
+
+# Keep local notes out of the source-only GitHub tree.
+docs/
+*.md
+*.mdx
+*.txt
+!backend/requirements.txt

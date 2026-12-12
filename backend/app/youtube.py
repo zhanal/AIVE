@@ -63,7 +63,7 @@ def make_flow(settings: Settings, **kwargs):
         if not client["auth_uri"].startswith("https://") or not client["token_uri"].startswith("https://"):
             raise ValueError("OAuth provider endpoints must use HTTPS.")
     except (OSError, KeyError, ValueError) as error:
-        raise ValueError("Save a Google Desktop app OAuth client JSON as storage/private/google-client.json. See docs/INTEGRATIONS.md.") from error
+        raise ValueError("Save your Google Desktop app OAuth client JSON as storage/private/google-client.json, then reconnect YouTube.") from error
     return Flow.from_client_config(config, SCOPES, redirect_uri=settings.api_origin + "/oauth/youtube/callback", **kwargs)
 
 
