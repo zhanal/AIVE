@@ -53,6 +53,13 @@ and generated token files private. Git ignore rules cover these local files.
 6. Review facts and wording before generating narration. The response is saved
    in job history even if an intervening edit prevents it replacing your draft.
 
+A displayed subscription-credit offer is not an available API balance until
+activation finishes. In the benefit flow, verify the intended receiving API
+organization, confirm the link yourself, then check its billing balance before
+retrying script generation. If setup is unavailable, check the official benefit
+requirements, including matching account email and ownership of the receiving
+organization. Do not assume that signing in or starting the link issued credits.
+
 The adapter uses typed structured output (`title`, `narration`), bounded output,
 `store=false`, and no automatic paid retry. Your topic and language/duration
 instructions are sent to OpenAI. Rendering does not send video to OpenAI.
@@ -169,6 +176,14 @@ The worker's saved receipt also protects against duplicate video uploads during
 recovery. No automatic retry occurs. Custom thumbnails depend on your channel's
 eligibility and video type.
 
+For **custom thumbnails** and uploads **longer than 15 minutes**, open YouTube
+Studio → **Settings → Channel → Feature eligibility → Intermediate features**.
+The status must be **Enabled**. **Eligible** means the verification step is still
+available; it does not mean the feature can already be used. The channel owner
+completes **Verify phone number** and its SMS/voice-code check. Review the status
+again before retrying a thumbnail or uploading a long export. The editor cannot
+complete this account verification on the owner's behalf.
+
 Google account consent, quota, organizational restrictions, test-user setup, and
 channel eligibility must be verified using your own account. Mock tests cannot
 prove these permissions. Do not assume historical API restrictions still apply.
@@ -181,6 +196,7 @@ References: [desktop OAuth](https://developers.google.com/identity/protocols/oau
 [refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration),
 [video upload](https://developers.google.com/youtube/data/guides/uploading_a_video),
 [resumable upload protocol](https://developers.google.com/youtube/data/guides/using_resumable_upload_protocol),
+[YouTube feature access and verification](https://support.google.com/youtube/answer/9890437),
 [thumbnails](https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set).
 
 ## First configured check

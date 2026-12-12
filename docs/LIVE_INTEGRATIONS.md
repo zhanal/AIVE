@@ -9,7 +9,7 @@ remain in ignored local storage.
 | --- | --- | --- |
 | Google OAuth | Valid Desktop client; sign-in completed and the editor displayed the connected channel. The connection survived restarting the API and worker. | Confirm the intended channel before each upload. |
 | YouTube upload | The browser queued an 11.067-second technical fixture as private. Upload completed. A separate authenticated videos.list read confirmed private visibility, the exact title/description, and successful processing. | Public release is outside this check. |
-| Custom thumbnail | YouTube rejected the selected test thumbnail. The job retained the uploaded video and showed a warning. | A successful thumbnail still needs verification with an eligible channel; the underlying rejection reason was not retained by this run. |
+| Custom thumbnail | YouTube rejected the selected test thumbnail. A later Studio check showed Intermediate features as Eligible, with phone verification still required. The job retained the uploaded video and warning. | The owner must complete phone verification and confirm Enabled, then explicitly retry the thumbnail. The original API rejection reason was not retained; successful acceptance remains unverified. |
 | OpenAI script generation | A real request from the browser-created project failed with HTTP 429. No script was returned. | Resolve the rate/quota restriction using the API account's credits and limits. The HTTP status alone does not distinguish these causes. |
 | ElevenLabs voice discovery | Listing voices returned HTTP 401 with provider status missing_permissions. The user supplied a voice ID instead. | Voice-list access is optional when a voice ID is provided directly. |
 | ElevenLabs narration | The supplied library voice failed with HTTP 402. A subsequent user-approved standard-voice test with George succeeded: 8.081 seconds of Polish audio and four caption spans, decoded and played in the editor. | George is a temporary test voice retiring on 31 December 2026. Select a supported voice available to the account for continued use; review pronunciation and music balance with real content. |
@@ -143,3 +143,24 @@ The same checkout now uses SHA-256, tracks the remote branch, and keeps its orig
 metadata backup. A fresh source-only clone matched the pushed tree. See
 [GIT_REPOSITORY.md](GIT_REPOSITORY.md). Earlier failed-access observations above
 remain historical, not the current account state.
+
+## Remaining account gates confirmed in the browser
+
+The OpenAI billing page confirmed no available API balance and an unfinished
+subscription-credit activation flow. An offer alone does not establish a grant.
+Account amounts and organization identifiers are kept out of this public report.
+The owner needs to complete the account-side activation and verify the receiving
+organization's balance before another script request. No paid request was retried.
+
+YouTube Studio → Settings → Channel → Feature eligibility showed Standard features
+as **Enabled** and Intermediate features as **Eligible**. Expanding Intermediate
+features listed custom thumbnails and videos over 15 minutes, with **Verify phone
+number** as the remaining requirement. This confirms a current eligibility gate,
+not the exact body of the earlier API rejection. The verification form was not
+submitted and no phone number or code was entered.
+
+The account owner must complete these steps before the outstanding OpenAI script
+and custom-thumbnail checks can succeed. No new video upload or thumbnail retry
+was made during this read-only diagnosis. Safe point-in-time account observations
+are stored locally in the ignored
+`.logs/live-integrations-20261212/account-gates.json`.
