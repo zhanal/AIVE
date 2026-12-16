@@ -47,6 +47,7 @@ if [[ -f /etc/caddy/Caddyfile && ! -f /etc/caddy/Caddyfile.before-aive ]]; then
 fi
 install -m 644 "$app/deploy/Caddyfile" /etc/caddy/Caddyfile
 systemctl daemon-reload
+systemctl unmask caddy.service
 systemctl enable aive-api aive-worker aive-web caddy
 systemctl restart aive-api aive-worker aive-web caddy
 curl --fail --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:8000/health
