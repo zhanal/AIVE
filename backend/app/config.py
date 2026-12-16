@@ -4,6 +4,7 @@ import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -26,6 +27,17 @@ class Settings:
     def __post_init__(self):
         if self.render_parallel_scenes not in (1, 2):
             raise ValueError("Render parallelism must be 1 or 2 scenes.")
+        for origin in (self.api_origin, self.frontend_origin):
+            parsed = urlsplit(origin)
+            local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            if (not parsed.hostname or parsed.scheme not in {"http", "https"} or
+                    parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment or
+                    (not local and parsed.scheme != "https")):
+                raise ValueError("Editor origins must be HTTPS origins without a path; HTTP is allowed on loopback only.")
+            try:
+                parsed.port
+            except ValueError as error:
+                raise ValueError("The editor origin has an invalid port.") from error
 
     @property
     def database(self) -> Path:
@@ -39,7 +51,9 @@ class Settings:
 def settings_from_env() -> Settings:
     load_dotenv(ROOT / "backend" / ".env", override=False)
     settings = Settings(data_dir=Path(os.environ.get("VIDEO_EDITOR_STORAGE", ROOT / "storage")).resolve(),
-                        render_parallel_scenes=int(os.environ.get("VIDEO_EDITOR_RENDER_SCENES", "2")))
+                        render_parallel_scenes=int(os.environ.get("VIDEO_EDITOR_RENDER_SCENES", "2")),
+                        api_origin=os.environ.get("VIDEO_EDITOR_API_ORIGIN", "http://127.0.0.1:8000").rstrip("/"),
+                        frontend_origin=os.environ.get("VIDEO_EDITOR_FRONTEND_ORIGIN", "http://127.0.0.1:3000").rstrip("/"))
     settings.prepare()
     return settings
 

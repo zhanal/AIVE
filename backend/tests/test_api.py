@@ -34,6 +34,19 @@ def test_local_guards_and_health(editor):
     assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:3000"
 
 
+def test_script_import_is_a_reviewable_draft(editor):
+    client, database, _ = editor
+    project = new_project(client)
+    url = f"/api/projects/{project['id']}/script/import"
+    response = client.post(url, files={"file": ("essay.txt", "Mikołaj Kopernik.\n\nDruga scena.".encode())})
+    assert response.status_code == 200, response.text
+    assert response.json()["script"] == "Mikołaj Kopernik.\n\nDruga scena."
+    assert database.project(project["id"])["script"] == ""
+    assert database.project(project["id"])["version"] == project["version"]
+    assert client.post(url, files={"file": ("essay.pdf", b"pdf")}).status_code == 400
+    assert client.post("/api/projects/missing/script/import", files={"file": ("essay.txt", b"text")}).status_code == 404
+
+
 def test_edit_stale_version_and_real_image_import(editor):
     client, database, _ = editor
     project = new_project(client)

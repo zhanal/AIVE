@@ -6,6 +6,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,8 +29,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
 
     application = FastAPI(title="AI Video Editor API", version="0.2.0", lifespan=lifespan)
-    origins = [settings.frontend_origin, "http://localhost:3000"]
-    application.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    origins = [settings.frontend_origin]
+    if urlsplit(settings.frontend_origin).hostname in {"localhost", "127.0.0.1"}:
+        origins.append("http://localhost:3000")
+    hosts = {"127.0.0.1", "localhost", urlsplit(settings.api_origin).hostname, urlsplit(settings.frontend_origin).hostname}
+    application.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted(hosts))
     application.add_middleware(CORSMiddleware, allow_origins=origins,
                                allow_methods=["GET", "POST", "PUT", "DELETE"],
                                allow_headers=["Content-Type", "X-Editor-Request"])
@@ -38,7 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def local_write_guard(request: Request, call_next):
         if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
             if request.headers.get("X-Editor-Request") != "1":
-                return JSONResponse({"detail": "A local editor request header is required."}, status_code=403)
+                return JSONResponse({"detail": "An editor request header is required."}, status_code=403)
             origin = request.headers.get("origin")
             if origin and origin not in origins:
                 return JSONResponse({"detail": "This browser origin is not allowed."}, status_code=403)
@@ -152,6 +156,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except BaseException:
             destination.unlink(missing_ok=True)
             raise
+        finally:
+            file.file.close()
+
+    @application.post("/api/projects/{project_id}/script/import", tags=["Projects"])
+    def upload_script(project_id: str, file: UploadFile):
+        from .script_import import MAX_SCRIPT_BYTES, import_script
+
+        get_project(project_id)
+        try:
+            data = file.file.read(MAX_SCRIPT_BYTES + 1)
+            if len(data) > MAX_SCRIPT_BYTES:
+                raise HTTPException(413, "The script file exceeds 2 MB.")
+            # Return a draft; the normal versioned project save remains explicit.
+            return import_script(file.filename or "", data)
         finally:
             file.file.close()
 

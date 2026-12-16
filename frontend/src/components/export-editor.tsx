@@ -19,7 +19,7 @@ export function ExportEditor({ project, assets, jobs, status, update, run, cance
   function changePublishing(patch: Partial<typeof publishing>) { setConfirmPublish(false); update({ publishing: { ...publishing, ...patch } }); }
   return <div className="stack">
     <section className="panel">
-      <div className="section-heading"><div><p className="eyebrow">06 / THE FINISHED CUT</p><h2>Preview & export</h2></div><span className="pill">H.264 + AAC · MP4</span></div>
+      <div className="section-heading"><h2>Preview & export</h2><span className="pill">MP4 · 1080p</span></div>
       <div className="export-summary"><span>{project.settings.aspect_ratio} · 1080p · 30 fps</span><button className="button primary" disabled={!canRun || !status?.media_tools_ready || !project.settings.clips.length} onClick={() => void run({ kind: "render" })}>Render video <span aria-hidden="true">↗</span></button></div>
       <p className="muted">Rendering saves your current edits first. Completed exports stay available when you change the project.</p>
       {active && <div className="job-active" role="status"><div className="section-heading"><strong>{active.kind} · {active.phase}</strong><span>{Math.round(active.progress)}%</span></div><progress value={active.progress} max={100} aria-label="Job progress" /><button className="button small" disabled={Boolean(active.cancel_requested)} onClick={() => void cancel(active)}>{active.cancel_requested ? "Cancellation requested…" : "Cancel job"}</button><small>Cancellation waits for an in-flight AI request or upload chunk. A paid result is retained if it finishes first.</small></div>}
@@ -33,7 +33,7 @@ export function ExportEditor({ project, assets, jobs, status, update, run, cance
       </> : <div className="empty export-empty"><span aria-hidden="true">▷</span><h3>Your next story goes here</h3><p>Add your media, build a sequence, and render your first video.</p></div>}
     </section>
     <section className="panel">
-      <div className="section-heading"><div><p className="eyebrow">07 / SHARE YOUR STORY</p><h2>Publish to YouTube</h2></div><span className="pill">{status?.youtube.connected ? "Connected" : "Not connected"}</span></div>
+      <div className="section-heading"><h2>Publish to YouTube</h2><span className="pill">{status?.youtube.connected ? "Connected" : "Not connected"}</span></div>
       <div className="connection-row"><p className="muted">{status?.youtube.connected ? `Channel: ${status.youtube.channel_title} (${status.youtube.channel_id})` : "Connect your own channel to upload a completed export."}</p><button className="button small" disabled={!status?.youtube.configured || Boolean(active)} onClick={() => void (status?.youtube.connected ? disconnect() : connect())}>{status?.youtube.connected ? "Disconnect locally" : "Connect YouTube"}</button></div>
       {!status?.youtube.configured && <p className="notice">Save your Google Desktop OAuth client file to <code>storage/private/google-client.json</code>. Follow the integration guide before connecting.</p>}
       <div className="form-grid">
@@ -50,7 +50,7 @@ export function ExportEditor({ project, assets, jobs, status, update, run, cance
       </>}
     </section>
     <section className="panel">
-      <div className="section-heading"><div><p className="eyebrow">WORK IN PROGRESS, SAVED</p><h2>Job history</h2></div><span className="pill">{jobs.length} jobs</span></div>
+      <div className="section-heading"><h2>Job history</h2><span className="pill">{jobs.length} jobs</span></div>
       {!jobs.length && <p className="muted">AI requests, transcription, renders, and uploads appear here.</p>}
       <div className="job-list">{jobs.map(job => <article className="job" key={job.id}>
         <div className="section-heading"><strong className="capitalize">{job.kind}</strong><span className={`job-status ${job.status}`}>{job.status}</span></div>

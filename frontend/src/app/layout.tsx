@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Video Editor | Local Workspace",
-  description: "Turn your clips, photos, and narration into a finished video in your local workspace.",
+  title: "AI Video Editor",
+  description: "Build a narrated video from your script, photos, and music.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

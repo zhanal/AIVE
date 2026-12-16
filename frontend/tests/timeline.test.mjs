@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildTimeline, sceneAtFrame } from "../src/lib/timeline.ts";
+import { buildTimeline, sceneAtFrame, previewFrame, previewPosition } from "../src/lib/timeline.ts";
 
 const photo = { id: "photo", kind: "image", metadata: {} };
 const clip = (id, duration) => ({ id, asset_id: "photo", start: 0, duration, effect: "none", revision: 1 });
 const settings = clips => ({ clips, timing_mode: "scenes", target_duration: 30 });
+
+test("preview follows its scene after reordering, shortening, replacement and deletion", () => {
+  const clips = [clip("a", 3), clip("b", 4), clip("c", 5)];
+  const first = buildTimeline(settings(clips), [photo]);
+  const position = previewPosition(first, 120);
+  assert.deepEqual(position, { clipId: "b", offset: 30 });
+  const moved = buildTimeline(settings([clips[1], clips[2], clips[0]]), [photo]);
+  assert.equal(previewFrame(moved, position), 30);
+  const shortened = buildTimeline(settings([{ ...clips[1], duration: .5 }, clips[0]]), [photo]);
+  assert.equal(previewFrame(shortened, position), 14);
+  const removed = buildTimeline(settings([clips[0], clips[2]]), [photo]);
+  assert.equal(previewFrame(removed, position), 30);
+  assert.equal(previewFrame(buildTimeline(settings([]), []), position), 0);
+});
 
 test("scene-linked narration permits removing scenes but rejects out-of-range speech", () => {
   const voice = { id: "voice", kind: "audio", metadata: { audio_duration: 10 } };

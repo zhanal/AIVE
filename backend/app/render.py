@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from typing import Callable
 
 from .config import Settings, storage_path
+from .photo_motion import photo_motion_filter
 from .media import input_options, normalized_animation, normalized_image, probe, run_ffmpeg, stream_duration
 from .schemas import Caption, EditSettings, MAX_FILM_SECONDS
 from .render_cache import RenderCache, VIDEO_ENCODING
@@ -223,9 +224,7 @@ def render_video(settings: Settings, payload: dict, job_id: str,
                     # Size one still frame before repeating it in memory.
                     visual_filter = f"{sizing},setsar=1,loop=loop=-1:size=1:start=0,setpts=N/(30*TB),fps=30"
                 if clip["effect"] != "none":
-                    fraction = f"min(on/{max(1, clip['frames'] - 1)},1)"
-                    zoom = f"1+0.15*{fraction}" if clip["effect"] == "zoom_in" else f"1.15-0.15*{fraction}"
-                    visual_filter += f",zoompan=z='{zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30"
+                    visual_filter += "," + photo_motion_filter(clip["effect"], clip["frames"])
                 arguments += ["-map", "0:v:0", "-an", "-vf", visual_filter + ",tpad=stop_mode=clone:stop_duration=0.034,format=yuv420p",
                               "-frames:v", str(clip["frames"]), *VIDEO_ENCODING, str(target)]
                 run_ffmpeg(["-filter_threads", "1", *arguments], work, f"clip-{index}.log", cancelled=scene_cancelled, timeout=settings.render_timeout_seconds)
@@ -233,6 +232,7 @@ def render_video(settings: Settings, payload: dict, job_id: str,
             "source": cache.source_hash(source), "kind": asset["kind"], "start": clip["start"] if asset["kind"] == "video" else 0,
             "frames": clip["frames"], "width": width, "height": height, "fit": edit.fit, "effect": clip["effect"],
             **({"animation": 1} if animated else {}),
+            **({"motion": 2} if clip["effect"] != "none" else {}),
         }, build_visual, frames=clip["frames"], dimensions=(width, height))
         local_captions = scene_captions(captions, starts[index], clip["duration"]) if count else []
         output_key = visual_key

@@ -1,0 +1,23 @@
+[Unit]
+Description=AI Video Editor API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=aive
+Group=aive
+WorkingDirectory=/opt/aive/app/backend
+EnvironmentFile=/etc/aive/backend.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/aive/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aive
+
+[Install]
+WantedBy=multi-user.target

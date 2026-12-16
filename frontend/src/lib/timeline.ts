@@ -2,6 +2,18 @@ import type { Asset, Clip, EditSettings } from "./api.ts";
 
 export type Scene = { clip: Clip; asset: Asset; index: number; startFrame: number; endFrame: number };
 export type Timeline = { scenes: Scene[]; frames: number; error: string };
+export type PreviewPosition = { clipId: string; offset: number };
+
+/** A stable scene ID keeps the preview on the same content after rearranging. */
+export function previewFrame(timeline: Timeline, position: PreviewPosition): number {
+  const scene = timeline.scenes.find(item => item.clip.id === position.clipId) ?? timeline.scenes[0];
+  return scene ? scene.startFrame + Math.max(0, Math.min(position.offset, scene.endFrame - scene.startFrame - 1)) : 0;
+}
+
+export function previewPosition(timeline: Timeline, frame: number): PreviewPosition {
+  const scene = sceneAtFrame(timeline.scenes, frame) ?? timeline.scenes[0];
+  return { clipId: scene?.clip.id ?? "", offset: scene ? Math.max(0, frame - scene.startFrame) : 0 };
+}
 
 /** Mirrors render planning; browser frames reference originals, never an encoded draft. */
 export function buildTimeline(settings: EditSettings, assets: Asset[]): Timeline {

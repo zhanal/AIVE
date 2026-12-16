@@ -1,0 +1,25 @@
+[Unit]
+Description=AI Video Editor background renderer
+After=network-online.target aive-api.service
+Wants=network-online.target
+
+[Service]
+User=aive
+Group=aive
+WorkingDirectory=/opt/aive/app/backend
+EnvironmentFile=/etc/aive/backend.env
+Environment=PYTHONUNBUFFERED=1 XDG_CACHE_HOME=/var/lib/aive/cache HF_HOME=/var/lib/aive/models/huggingface
+ExecStart=/opt/aive/venv/bin/python -m app.worker
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=90
+Nice=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aive
+
+[Install]
+WantedBy=multi-user.target

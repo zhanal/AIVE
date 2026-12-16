@@ -17,7 +17,7 @@ export function PromptEditor({ project, jobs, status, dirty, canRun, run }: {
   const matches = plan && plan.payload.command.prompt === prompt.trim() && (plan.payload.command.prompt_provider ?? "local") === provider;
   const stale = dirty || plan?.result.project_version !== project.version;
   return <section className="panel" aria-label="Prompt editing">
-    <div className="section-heading"><div><p className="eyebrow">EDIT WITH WORDS</p><h2>Tell the editor what to change</h2></div><span className="pill">Review before applying</span></div>
+    <div className="section-heading"><h2>Edit with a prompt</h2></div>
     <label>Prompt interpreter<select value={provider} onChange={event => setProvider(event.target.value as typeof provider)}>
       <option value="local">Local commands · no API cost</option>
       <option value="openai" disabled={!status?.openai_configured}>OpenAI · flexible wording · uses your credits</option>
